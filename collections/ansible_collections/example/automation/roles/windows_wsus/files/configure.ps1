@@ -31,11 +31,11 @@ $sub = $wsus.GetSubscription()
 $key = { param($list) (@($list) | Sort-Object) -join '|' }
 $prodColl = [Microsoft.UpdateServices.Administration.UpdateCategoryCollection]::new()
 # Get-WsusProduct: GetUpdateCategories() can come back empty over a remote session
-$found = @(Get-WsusProduct | Where-Object { $_.Product.Title -in $Products } | ForEach-Object { $_.Product })
-$found | ForEach-Object { $prodColl.Add($_) | Out-Null }
+$found = @(Get-WsusProduct | Where-Object { $_.Product.Title -in $Products })
+$found | ForEach-Object { $prodColl.Add($_.Product) | Out-Null }
 $clsColl = [Microsoft.UpdateServices.Administration.UpdateClassificationCollection]::new()
 $wsus.GetUpdateClassifications() | Where-Object { "$($_.Id)" -in $Classifications } | ForEach-Object { $clsColl.Add($_) | Out-Null }
-$foundTitles = @($found | ForEach-Object Title | Sort-Object -Unique)
+$foundTitles = @($found | ForEach-Object { $_.Product.Title } | Sort-Object -Unique)
 if ($foundTitles.Count -ne $Products.Count) {
   $known = Get-WsusProduct | ForEach-Object { $_.Product.Title } | Where-Object { $_ -match 'Windows|Server' }
   throw "Products not found in WSUS: $(($Products | Where-Object { $_ -notin $foundTitles }) -join ', '). Known Windows products: $(($known | Sort-Object -Unique) -join '; ')"
