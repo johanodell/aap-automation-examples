@@ -36,5 +36,6 @@ windows_file_server_shares:
       - {user: EXAMPLE\Certificate Readers, rights: ReadAndExecute, inherit: "ContainerInherit, ObjectInherit", propagation: None}
     change: [EXAMPLE\Domain Computers]
     read: [EXAMPLE\Certificate Readers]
+    list: false
 
 windows_software_repository_path: D:\Shares\Software

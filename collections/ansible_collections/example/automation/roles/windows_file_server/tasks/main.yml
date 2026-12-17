@@ -72,7 +72,7 @@
         full: "{{ (item.full | default(['BUILTIN\\Administrators'])) | join(',') }}"
         change: "{{ (item.change | default([])) | join(',') or omit }}"
         read: "{{ (item.read | default([])) | join(',') or omit }}"
-        list: "{{ not item.name.endswith('$') }}"
+        list: "{{ item.list | default(true) }}"
         state: present
       loop: "{{ windows_file_server_shares }}"
       loop_control:

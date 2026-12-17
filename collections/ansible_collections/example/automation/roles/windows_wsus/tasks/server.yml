@@ -60,7 +60,7 @@
       Groups: "{{ windows_wsus_rings.values() | list }}"
     script: "{{ lookup('ansible.builtin.file', 'status.ps1') }}"
   register: __windows_wsus_status
-  when: not ansible_check_mode
+  check_mode: false            # read-only
 
 - name: Server - report
   ansible.builtin.debug:
@@ -70,5 +70,5 @@
         last {{ __windows_wsus_status.output[0].LastSync | default('-') }}
       - "Updates: {{ __windows_wsus_status.output[0].Updates | default('-') }}, content {{ __windows_wsus_status.output[0].ContentGB | default('-') }} GB"
       - "{{ __windows_wsus_status.output[0].Computers | default([]) }}"
-      - "Declined now: {{ __windows_wsus_declined.output[0] | default('-') }}"
-      - "Promoted to production now: {{ __windows_wsus_promoted.output | default([]) | join(', ') or 'none' }}"
+      - "{{ 'Would decline' if ansible_check_mode else 'Declined now' }}: {{ __windows_wsus_declined.output[0] | default('-') }}"
+      - "{{ 'Would promote' if ansible_check_mode else 'Promoted' }} to production: {{ __windows_wsus_promoted.output | default([]) | join(', ') or 'none' }}"

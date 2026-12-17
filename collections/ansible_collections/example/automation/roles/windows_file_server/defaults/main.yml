@@ -12,4 +12,5 @@ windows_file_server_root: "{{ (windows_file_server_data_disk ~ ':') if windows_f
 #   ntfs         extra NTFS rules: {user, rights, inherit, propagation} - the root
 #                gives Administrators and SYSTEM full control, nothing else
 #   full/change/read   share permissions (lists of accounts)
+#   list         false = access-based enumeration off for users without rights (default true)
 windows_file_server_shares: []
