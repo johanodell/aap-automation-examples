@@ -34,7 +34,8 @@ $wsus.GetUpdateCategories() | Where-Object { $_.Type -eq 'Product' -and $_.Title
 $clsColl = [Microsoft.UpdateServices.Administration.UpdateClassificationCollection]::new()
 $wsus.GetUpdateClassifications() | Where-Object { "$($_.Id)" -in $Classifications } | ForEach-Object { $clsColl.Add($_) | Out-Null }
 if (@($prodColl | ForEach-Object Title | Sort-Object -Unique).Count -ne $Products.Count) {
-  throw "Products not found in WSUS: $($Products -join ', ')"
+  $known = $wsus.GetUpdateCategories() | Where-Object { $_.Type -eq 'Product' -and $_.Title -match 'Windows|Server' } | ForEach-Object Title
+  throw "Products not found in WSUS: $(($Products | Where-Object { $_ -notin @($prodColl | ForEach-Object Title) }) -join ', '). Known Windows products: $(($known | Sort-Object -Unique) -join '; ')"
 }
 if ($clsColl.Count -ne $Classifications.Count) { throw "Classifications not found in WSUS: $($Classifications -join ', ')" }
 $subChanged = $false
