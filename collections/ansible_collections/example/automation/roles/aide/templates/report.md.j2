@@ -11,10 +11,10 @@ Event from Kafka at {{ aide_event.time | default('?') }}: {{ aide_event.report |
 {% set pending_left = left | rejectattr('verdict', 'eq', 'update') | list %}
 {% set now_state =
      'quarantined' if e.path in aide_result.quarantined
-     else 'accepted into the baseline' if aide_result.accepted
      else 'still different' if pending_left
      else 'reinstalled' if (e.package and e.package in aide_result.reinstalled)
      else 'restored by Ansible' if e.path in aide_result.redeployed
+     else 'accepted into the baseline' if aide_result.accepted
      else 'an update, accepted with the next baseline' if left
      else 'ok' %}
 | `{{ e.path }}` | {{ e.change }} | {{ e.package or '-' }} | {{ e.verdict }} | {{ now_state }} |
