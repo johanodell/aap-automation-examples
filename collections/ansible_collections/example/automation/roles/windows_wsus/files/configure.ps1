@@ -31,7 +31,7 @@ $sub = $wsus.GetSubscription()
 $key = { param($list) (@($list) | Sort-Object) -join '|' }
 $prodColl = [Microsoft.UpdateServices.Administration.UpdateCategoryCollection]::new()
 # Get-WsusProduct: GetUpdateCategories() can come back empty over a remote session
-$found = @(Get-WsusProduct | ForEach-Object Product | Where-Object { $_.Title -in $Products })
+$found = @(Get-WsusProduct | Where-Object { $_.Product.Title -in $Products } | ForEach-Object { $_.Product })
 $found | ForEach-Object { $prodColl.Add($_) | Out-Null }
 $clsColl = [Microsoft.UpdateServices.Administration.UpdateClassificationCollection]::new()
 $wsus.GetUpdateClassifications() | Where-Object { "$($_.Id)" -in $Classifications } | ForEach-Object { $clsColl.Add($_) | Out-Null }
