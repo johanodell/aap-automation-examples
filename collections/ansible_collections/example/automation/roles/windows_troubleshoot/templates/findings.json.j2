@@ -55,7 +55,7 @@
   {%- endfor -%}
   {%- set bad_pools = __windows_troubleshoot_pools.app_pools | default([]) | rejectattr('attributes.state', 'eq', 'Started') | list -%}
   {%- if not bad_pools and (__windows_troubleshoot_sites.site | default([]) | rejectattr('state', 'eq', 'Started') | list | length == 0) -%}
-    {%- set _ = f.append({'level': 'green', 'text': 'IIS: ' ~ __windows_troubleshoot_sites.site | default([]) | length ~ ' __windows_troubleshoot_sites and ' ~ __windows_troubleshoot_pools.app_pools | default([]) | length ~ ' application __windows_troubleshoot_pools started'}) -%}
+    {%- set _ = f.append({'level': 'green', 'text': 'IIS: ' ~ __windows_troubleshoot_sites.site | default([]) | length ~ ' sites and ' ~ __windows_troubleshoot_pools.app_pools | default([]) | length ~ ' application pools started'}) -%}
   {%- endif -%}
 {%- endif -%}
 {%- for disk in s.disks -%}
