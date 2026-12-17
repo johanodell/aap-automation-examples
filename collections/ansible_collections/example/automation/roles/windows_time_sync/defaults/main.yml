@@ -1,0 +1,8 @@
+---
+# The PDC emulator follows these; every other domain member follows the domain
+windows_time_sync_ntp_servers: [0.pool.ntp.org, 1.pool.ntp.org]
+# seconds from the controller's clock that still count as right
+windows_time_sync_max_offset: 5
+# true on KVM/KubeVirt (OpenShift Virtualization): the virtual clock is UTC, Windows
+# expects local time - without it the server is hours wrong after a restart
+windows_time_sync_rtc_is_utc: false

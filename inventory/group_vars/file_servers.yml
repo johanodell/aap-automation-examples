@@ -1,0 +1,40 @@
+---
+# The shares of the file server (role windows_file_server). The root gives only
+# Administrators and SYSTEM access; each share adds its own NTFS rules.
+windows_file_server_data_disk: D
+windows_file_server_shares:
+  - name: Public
+    folder: Public
+    description: Shared files for everyone
+    ntfs: [{user: EXAMPLE\Domain Users, rights: Modify}]
+    change: [EXAMPLE\Domain Users]
+  - name: Helpdesk
+    folder: Helpdesk
+    description: Helpdesk team files
+    ntfs: [{user: EXAMPLE\Helpdesk, rights: Modify}]
+    change: [EXAMPLE\Helpdesk]
+  # per-user folders, created by windows_ad_user_create.yml (ad_users_home_server)
+  - name: home$
+    folder: Home
+    description: User home folders
+    change: [EXAMPLE\Domain Users]
+  # installation files: computers read (installs run as SYSTEM = the computer account)
+  - name: software
+    folder: Software
+    description: Installation files for clients and servers
+    ntfs: [{user: EXAMPLE\Domain Computers, rights: ReadAndExecute}]
+    read: [EXAMPLE\Domain Computers]
+  # exported certificates (windows_certificates.yml, cert_export_share
+  # \\win-files01.example.com\certs$): a server may create its own folder and only
+  # sees that one; the readers (the systems that pick the certificates up) read all
+  - name: certs$
+    folder: Certs
+    description: Exported server certificates
+    ntfs:
+      - {user: EXAMPLE\Domain Computers, rights: "ListDirectory,CreateDirectories,ReadAttributes,Synchronize", inherit: None, propagation: None}
+      - {user: CREATOR OWNER, rights: Modify, inherit: "ContainerInherit, ObjectInherit", propagation: InheritOnly}
+      - {user: EXAMPLE\Certificate Readers, rights: ReadAndExecute, inherit: "ContainerInherit, ObjectInherit", propagation: None}
+    change: [EXAMPLE\Domain Computers]
+    read: [EXAMPLE\Certificate Readers]
+
+windows_software_repository_path: D:\Shares\Software

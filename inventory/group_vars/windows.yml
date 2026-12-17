@@ -10,3 +10,52 @@ ansible_psrp_cert_validation: validate
 # Busy servers and reboots make WinRM slow to answer
 ansible_psrp_read_timeout: 120
 ansible_psrp_operation_timeout: 100
+
+# Active Directory (roles windows_ad_join, windows_local_groups, ad_users)
+windows_ad_join_domain: example.com
+windows_ad_join_dns_servers: [192.0.2.10]        # the domain controllers
+windows_local_groups_domain: EXAMPLE
+
+# Software share and catalog: windows_software_repository downloads the files to the
+# share, windows_client_apps installs from it. New version: change url and file, run
+# the repository job, then the install job.
+software_share: \\win-files01.example.com\software
+software_catalog:
+  chrome:
+    name: Google Chrome
+    url: https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi
+    file: googlechromestandaloneenterprise64.msi
+    creates: C:\Program Files\Google\Chrome\Application\chrome.exe
+    client: true
+  7zip:
+    name: 7-Zip
+    url: https://www.7-zip.org/a/7z2501-x64.msi
+    file: 7z2501-x64.msi
+    creates: C:\Program Files\7-Zip\7zFM.exe
+    client: true
+  notepadplusplus:
+    name: Notepad++
+    url: https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe
+    file: npp.8.9.9.1.Installer.x64.exe
+    arguments: /S
+    creates: C:\Program Files\Notepad++\notepad++.exe
+    client: true
+  vscode:
+    name: Visual Studio Code
+    url: https://update.code.visualstudio.com/latest/win32-x64/stable
+    file: VSCodeSetup-x64.exe
+    arguments: /VERYSILENT /NORESTART /MERGETASKS=!runcode,addcontextmenufiles,addcontextmenufolders,addtopath
+    creates: C:\Program Files\Microsoft VS Code\Code.exe
+    client: true
+  teams:
+    name: Microsoft Teams
+    # bootstrapper + the app package, so the install needs no internet
+    url: https://go.microsoft.com/fwlink/?linkid=2243204
+    file: teamsbootstrapper.exe
+    package_url: https://go.microsoft.com/fwlink/?linkid=2196106
+    package_file: MSTeams-x64.msix
+    appx: MSTeams
+    client: true
+
+# WSUS (role windows_wsus): the servers report to it in the production ring by default
+windows_wsus_url: http://win-files01.example.com:8530

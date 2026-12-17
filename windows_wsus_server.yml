@@ -1,0 +1,20 @@
+---
+# WSUS server with update rings: syncs nightly, approves for the test ring at once and
+# promotes to production after windows_wsus_promote_after_days. Schedule it daily.
+#
+# Survey:      vm_name (default wsus_servers), promote_after_days (default 7)
+# Credentials: Machine
+- name: WSUS server
+  hosts: "{{ vm_name | default('wsus_servers') }}"
+  gather_facts: false
+  vars:
+    # WSUS keeps the server busy (sync, database): allow slow answers
+    ansible_psrp_read_timeout: 300
+    ansible_psrp_operation_timeout: 280
+  tasks:
+    - name: WSUS
+      ansible.builtin.include_role:
+        name: example.automation.windows_wsus
+        tasks_from: server
+      vars:
+        windows_wsus_promote_after_days: "{{ promote_after_days | default(7) }}"

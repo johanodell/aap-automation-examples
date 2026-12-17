@@ -1,0 +1,16 @@
+---
+# Download the installation files of software_catalog to the software share on the
+# file server. Without internet on the file server: copy them by hand and run with
+# skip_download to see what is missing.
+#
+# Survey:      vm_name (default file_servers), skip_download (bool)
+# Credentials: Machine
+- name: Software repository
+  hosts: "{{ vm_name | default('file_servers') }}"
+  gather_facts: false
+  tasks:
+    - name: Fill the repository
+      ansible.builtin.include_role:
+        name: example.automation.windows_software_repository
+      vars:
+        windows_software_repository_skip_download: "{{ skip_download | default(false) }}"

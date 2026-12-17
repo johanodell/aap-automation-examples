@@ -1,0 +1,109 @@
+---
+# Correct time in a Windows domain: the PDC emulator follows external NTP servers,
+# the other domain members follow the domain hierarchy. Run it on all of them; each
+# host finds its own role. The controller's clock is the reference, so it must be right.
+# Nothing is changed on the PDC unless an NTP server answers. Check mode reports.
+- name: Find the domain role
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      $ErrorActionPreference = 'Stop'
+      $WhatIfPreference = $false   # read-only, also in check mode
+      $Ansible.Changed = $false
+      (Get-CimInstance Win32_ComputerSystem).DomainRole -eq 5   # 5 = primary DC (PDC emulator)
+  register: __windows_time_sync_pdc
+  check_mode: false
+
+- name: Read the virtual clock as UTC
+  ansible.windows.win_regedit:
+    path: HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation
+    name: RealTimeIsUniversal
+    data: 1
+    type: dword
+  when: windows_time_sync_rtc_is_utc | bool
+
+- name: PDC emulator - follow external NTP
+  when: __windows_time_sync_pdc.output[0] | bool
+  block:
+    - name: PDC - an NTP server answers
+      ansible.windows.win_powershell:
+        parameters:
+          Servers: "{{ windows_time_sync_ntp_servers }}"
+        script: |
+          [CmdletBinding(SupportsShouldProcess)]
+          param([string[]]$Servers)
+          $ErrorActionPreference = 'Stop'
+          $WhatIfPreference = $false
+          $Ansible.Changed = $false
+          $ok = foreach ($s in $Servers) {
+            $o = (w32tm /stripchart /computer:$s /samples:1 /dataonly 2>&1 | Out-String)
+            if ($o -match ',\s*([+-]\d+\.\d+)s') { "$s $($Matches[1])s" }
+          }
+          if (-not $ok) { throw "No NTP server answers: $($Servers -join ', ')" }
+          @($ok)
+      register: __windows_time_sync_ntp
+      check_mode: false
+
+    - name: PDC - offset to the NTP servers
+      ansible.builtin.debug:
+        msg: "{{ __windows_time_sync_ntp.output }}"
+
+    - name: PDC - use the NTP servers
+      ansible.windows.win_powershell:
+        parameters:
+          Servers: "{{ windows_time_sync_ntp_servers }}"
+        script: |
+          [CmdletBinding(SupportsShouldProcess)]
+          param([string[]]$Servers)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $peers = ($Servers | ForEach-Object { "$_,0x8" }) -join ' '
+          $p = Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters
+          if ($p.Type -eq 'NTP' -and $p.NtpServer -eq $peers) { return }
+          $Ansible.Changed = $true
+          if ($PSCmdlet.ShouldProcess('W32Time', "NTP $peers")) {
+            $o = w32tm /config "/manualpeerlist:$peers" /syncfromflags:manual /reliable:yes /update 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { throw $o }
+            Restart-Service W32Time
+          }
+
+- name: Member - follow the domain hierarchy
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      $p = Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters
+      if ($p.Type -eq 'NT5DS') { return }
+      $Ansible.Changed = $true
+      if ($PSCmdlet.ShouldProcess('W32Time', 'Domain hierarchy')) {
+        $o = w32tm /config /syncfromflags:domhier /update 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw $o }
+        Restart-Service W32Time
+      }
+  when: not __windows_time_sync_pdc.output[0] | bool
+
+- name: Synchronise and compare with the controller
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      $null = w32tm /resync /rediscover 2>&1
+      [PSCustomObject]@{
+        Epoch  = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        Source = (w32tm /query /source | Out-String).Trim()
+      }
+  register: __windows_time_sync_clock
+  retries: 12
+  delay: 10
+  until: >-
+    __windows_time_sync_clock is succeeded and
+    (__windows_time_sync_clock.output[0].Epoch | int - now().timestamp() | int) | abs <= windows_time_sync_max_offset | int
+  when: not ansible_check_mode
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} ({{ 'PDC emulator' if __windows_time_sync_pdc.output[0] | bool else 'domain member' }}):
+      {{ ('right time, source ' ~ __windows_time_sync_clock.output[0].Source) if not ansible_check_mode else 'check mode' }}

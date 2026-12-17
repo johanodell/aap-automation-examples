@@ -1,0 +1,11 @@
+---
+windows_ad_join_domain: example.com
+# DNS servers that resolve the domain (usually the domain controllers); empty = keep
+windows_ad_join_dns_servers: []
+# OU for the computer account, empty = the default Computers container
+windows_ad_join_ou: ""
+# new computer name in the same reboot, empty = keep (max 15 characters)
+windows_ad_join_hostname: ""
+# an account that may join computers - from a credential, never in Git
+windows_ad_join_user: ""
+windows_ad_join_password: ""

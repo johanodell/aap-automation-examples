@@ -1,0 +1,15 @@
+---
+# Standard applications and settings for Windows 10/11 clients, from the software
+# share: run after the AD join (the installs read the share as the computer).
+#
+# Survey:      vm_name (default windows_clients), install_apps (multiple choice, default all)
+# Credentials: Machine
+- name: Client applications
+  hosts: "{{ vm_name | default('windows_clients') }}"
+  gather_facts: false
+  tasks:
+    - name: Applications and settings
+      ansible.builtin.include_role:
+        name: example.automation.windows_client_apps
+      vars:
+        windows_client_apps_install: "{{ install_apps | default(omit) }}"

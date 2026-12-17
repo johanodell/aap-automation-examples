@@ -1,0 +1,12 @@
+---
+argument_specs:
+  main:
+    short_description: Standard applications and settings for Windows 10/11 clients
+    options:
+      windows_client_apps_share: {type: str, description: "UNC path of the software share."}
+      windows_client_apps_catalog: {type: dict, description: "Catalog: key to {name, file, arguments, creates, appx, package_file, client}."}
+      windows_client_apps_install: {type: list, elements: str, description: "Catalog keys to install. Default all client apps."}
+      windows_client_apps_chrome_default: {type: bool, default: true, description: "Chrome as default browser."}
+      windows_client_apps_remove_consumer_apps: {type: bool, default: true, description: "Remove consumer apps."}
+      windows_client_apps_visual_performance: {type: bool, default: true, description: "Visual effects for best performance."}
+      windows_client_apps_consumer_apps: {type: list, elements: str, description: "App packages to remove."}

@@ -1,0 +1,45 @@
+---
+# Fill the software share on the file server from the catalog, so clients and servers
+# install from the share and never need internet access. New version: change url and
+# file in the catalog, run this, then the install job.
+- name: Files of the catalog
+  ansible.builtin.set_fact:
+    __windows_software_repository_files: >-
+      {{ (__windows_software_repository_apps | map(attribute='url')
+          | zip(__windows_software_repository_apps | map(attribute='file')) | list)
+         + (__windows_software_repository_pkgs | map(attribute='package_url')
+          | zip(__windows_software_repository_pkgs | map(attribute='package_file')) | list) }}
+  vars:
+    __windows_software_repository_apps: "{{ windows_software_repository_catalog.values() | list }}"
+    __windows_software_repository_pkgs: "{{ __windows_software_repository_apps | selectattr('package_url', 'defined') | list }}"
+
+- name: Create the repository folder
+  ansible.windows.win_file:
+    path: "{{ windows_software_repository_path }}"
+    state: directory
+
+- name: Download the installation files (skipped when the file is there)
+  ansible.windows.win_get_url:
+    url: "{{ item.0 }}"
+    dest: "{{ windows_software_repository_path }}\\{{ item.1 }}"
+    force: false
+  loop: "{{ __windows_software_repository_files }}"
+  loop_control:
+    label: "{{ item.1 }}"
+  when: not windows_software_repository_skip_download | bool
+
+- name: List the repository
+  ansible.windows.win_find:
+    paths: "{{ windows_software_repository_path }}"
+  register: __windows_software_repository_found
+  check_mode: false
+  failed_when: false
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg:
+      - "Repository: {{ windows_software_repository_path }}"
+      - "Files: {{ __windows_software_repository_found.files | default([]) | map(attribute='filename') | sort | join(', ') }}"
+      - >-
+        Missing: {{ __windows_software_repository_files | map(attribute=1)
+        | difference(__windows_software_repository_found.files | default([]) | map(attribute='filename')) | join(', ') or 'none' }}

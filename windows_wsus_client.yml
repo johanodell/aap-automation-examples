@@ -1,0 +1,15 @@
+---
+# Point Windows machines at WSUS in an update ring (test or production).
+#
+# Survey:      vm_name, wsus_ring (test | production)
+# Credentials: Machine
+- name: Use WSUS
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: WSUS client
+      ansible.builtin.include_role:
+        name: example.automation.windows_wsus
+        tasks_from: client
+      vars:
+        windows_wsus_ring: "{{ wsus_ring | default('production') }}"

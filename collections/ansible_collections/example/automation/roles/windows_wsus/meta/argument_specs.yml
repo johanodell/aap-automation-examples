@@ -1,0 +1,18 @@
+---
+argument_specs:
+  server:
+    short_description: WSUS server with update rings, automatic approval and promotion
+    options:
+      windows_wsus_content_dir: {type: str, default: 'D:\WSUS', description: "Where WSUS keeps the update files."}
+      windows_wsus_products: {type: list, elements: str, description: "Products by title."}
+      windows_wsus_classifications: {type: dict, description: "Classifications, title to ID."}
+      windows_wsus_languages: {type: list, elements: str, default: [en], description: "Update languages."}
+      windows_wsus_promote_after_days: {type: int, default: 7, description: "Days in the test ring before production."}
+      windows_wsus_decline_patterns: {type: list, elements: str, description: "Title patterns to decline."}
+      windows_wsus_rings: {type: dict, description: "Ring key to WSUS group name (test, production)."}
+  client:
+    short_description: Point a Windows machine at WSUS in an update ring
+    options:
+      windows_wsus_url: {type: str, default: 'http://wsus.example.com:8530', description: "WSUS URL."}
+      windows_wsus_ring: {type: str, default: production, description: "Ring key."}
+      windows_wsus_rings: {type: dict, description: "Ring key to WSUS group name."}

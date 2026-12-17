@@ -1,0 +1,11 @@
+---
+argument_specs:
+  main:
+    short_description: Join a Windows machine to Active Directory
+    options:
+      windows_ad_join_domain: {type: str, default: example.com, description: "DNS name of the domain."}
+      windows_ad_join_dns_servers: {type: list, elements: str, default: [], description: "DNS servers to use, empty keeps them."}
+      windows_ad_join_ou: {type: str, default: "", description: "OU for the computer account."}
+      windows_ad_join_hostname: {type: str, default: "", description: "New computer name, empty keeps it."}
+      windows_ad_join_user: {type: str, default: "", description: "Account that may join computers."}
+      windows_ad_join_password: {type: str, default: "", no_log: true, description: "Its password."}

@@ -1,0 +1,2 @@
+---
+__windows_client_apps_list: "{{ windows_client_apps_install | map('extract', windows_client_apps_catalog) | list }}"

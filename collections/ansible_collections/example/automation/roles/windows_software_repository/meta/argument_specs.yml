@@ -1,0 +1,8 @@
+---
+argument_specs:
+  main:
+    short_description: Fill the software share from the catalog
+    options:
+      windows_software_repository_path: {type: str, default: 'D:\Shares\Software', description: "Local folder behind the share."}
+      windows_software_repository_catalog: {type: dict, description: "Catalog: key to {name, url, file, package_url, package_file}."}
+      windows_software_repository_skip_download: {type: bool, default: false, description: "Only list what is missing."}

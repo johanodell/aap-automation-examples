@@ -1,0 +1,15 @@
+---
+# Data disk: the first uninitialized disk gets this letter and the shares go on it.
+# Empty = the shares stay on C:.
+windows_file_server_data_disk: D
+windows_file_server_data_label: Shares
+windows_file_server_root: "{{ (windows_file_server_data_disk ~ ':') if windows_file_server_data_disk else 'C:' }}\\Shares"
+
+# The shares, usually in group_vars of the file servers. Per share:
+#   name         share name (end with $ for a hidden share)
+#   folder       folder under windows_file_server_root
+#   description
+#   ntfs         extra NTFS rules: {user, rights, inherit, propagation} - the root
+#                gives Administrators and SYSTEM full control, nothing else
+#   full/change/read   share permissions (lists of accounts)
+windows_file_server_shares: []

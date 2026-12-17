@@ -1,0 +1,9 @@
+---
+# Local folder behind the software share on the file server (the share itself is in
+# windows_file_server_shares)
+windows_software_repository_path: D:\Shares\Software
+# What to download: the catalog of the client apps and the server tools
+windows_software_repository_catalog: "{{ software_catalog | default({}) }}"
+# true without internet access on the file server: copy the files by hand and only
+# list what is missing
+windows_software_repository_skip_download: false

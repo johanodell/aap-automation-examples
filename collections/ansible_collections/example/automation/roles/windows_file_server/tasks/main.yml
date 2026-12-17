@@ -1,0 +1,97 @@
+---
+# A Windows file server with the shares in windows_file_server_shares: data disk,
+# a locked-down root folder (Administrators and SYSTEM only), per-share NTFS rules
+# and share permissions. Shares that are not in the list are left alone.
+- name: Install the File Server role
+  ansible.windows.win_feature:
+    name: FS-FileServer
+    state: present
+    include_management_tools: true
+
+- name: Prepare the data disk
+  ansible.windows.win_powershell:
+    parameters:
+      Letter: "{{ windows_file_server_data_disk }}"
+      Label: "{{ windows_file_server_data_label }}"
+    script: "{{ lookup('ansible.builtin.file', 'prepare_disk.ps1') }}"
+  register: __windows_file_server_disk
+  when: windows_file_server_data_disk | length > 0
+
+- name: Create the root folder
+  ansible.windows.win_file:
+    path: "{{ windows_file_server_root }}"
+    state: directory
+  register: __windows_file_server_rootdir
+
+# nothing to set on a folder that check mode did not create
+- name: Rights on the root and the shares
+  when: not (ansible_check_mode and __windows_file_server_rootdir is changed)
+  block:
+    # explicit rights first, then remove the inherited ones - never a lock-out
+    - name: Administrators and SYSTEM have full control on the root
+      ansible.windows.win_acl:
+        path: "{{ windows_file_server_root }}"
+        user: "{{ item }}"
+        rights: FullControl
+        type: allow
+        state: present
+      loop: [BUILTIN\Administrators, NT AUTHORITY\SYSTEM]
+
+    - name: The root does not inherit from the drive (no read for all users)
+      ansible.windows.win_acl_inheritance:
+        path: "{{ windows_file_server_root }}"
+        state: absent
+        reorganize: false
+
+    - name: Create the share folders
+      ansible.windows.win_file:
+        path: "{{ windows_file_server_root }}\\{{ item.folder }}"
+        state: directory
+      loop: "{{ windows_file_server_shares }}"
+      loop_control:
+        label: "{{ item.folder }}"
+
+    - name: NTFS rules of the share folders
+      ansible.windows.win_acl:
+        path: "{{ windows_file_server_root }}\\{{ item.0.folder }}"
+        user: "{{ item.1.user }}"
+        rights: "{{ item.1.rights }}"
+        inherit: "{{ item.1.inherit | default(omit) }}"
+        propagation: "{{ item.1.propagation | default(omit) }}"
+        type: allow
+        state: present
+      loop: "{{ windows_file_server_shares | subelements('ntfs', skip_missing=true) }}"
+      loop_control:
+        label: "{{ item.0.folder }}: {{ item.1.user }} {{ item.1.rights }}"
+
+    - name: Create the SMB shares
+      ansible.windows.win_share:
+        name: "{{ item.name }}"
+        path: "{{ windows_file_server_root }}\\{{ item.folder }}"
+        description: "{{ item.description | default(omit) }}"
+        full: "{{ (item.full | default(['BUILTIN\\Administrators'])) | join(',') }}"
+        change: "{{ (item.change | default([])) | join(',') or omit }}"
+        read: "{{ (item.read | default([])) | join(',') or omit }}"
+        list: "{{ not item.name.endswith('$') }}"
+        state: present
+      loop: "{{ windows_file_server_shares }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+- name: Read the shares
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      $ErrorActionPreference = 'Stop'
+      $WhatIfPreference = $false
+      $Ansible.Changed = $false
+      @(Get-SmbShare -Special $false | ForEach-Object { "\\$env:COMPUTERNAME\$($_.Name) -> $($_.Path)" })
+  register: __windows_file_server_smb
+  check_mode: false
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg:
+      - "Data disk: {{ __windows_file_server_disk.output[0] | default('not used') }}"
+      - "Shares: {{ __windows_file_server_smb.output }}"

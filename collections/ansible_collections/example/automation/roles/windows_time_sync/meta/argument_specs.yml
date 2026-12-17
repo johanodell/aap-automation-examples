@@ -1,0 +1,8 @@
+---
+argument_specs:
+  main:
+    short_description: Correct time in a Windows domain (PDC to NTP, members to the domain)
+    options:
+      windows_time_sync_ntp_servers: {type: list, elements: str, description: "External NTP servers for the PDC emulator."}
+      windows_time_sync_max_offset: {type: int, default: 5, description: "Allowed seconds from the controller's clock."}
+      windows_time_sync_rtc_is_utc: {type: bool, default: false, description: "Read the virtual clock as UTC (KVM, OpenShift Virtualization)."}

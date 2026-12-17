@@ -1,0 +1,11 @@
+---
+# File server with the shares in group_vars/file_servers.yml (data disk, locked-down
+# root, NTFS rules and share permissions per share).
+#
+# Survey:      vm_name (default file_servers)
+# Credentials: Machine
+- name: File server
+  hosts: "{{ vm_name | default('file_servers') }}"
+  gather_facts: false
+  roles:
+    - role: example.automation.windows_file_server

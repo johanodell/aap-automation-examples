@@ -1,0 +1,49 @@
+---
+# Join a Windows server or client to Active Directory (and rename it in the same
+# reboot). Idempotent: a member of the domain is left alone.
+- name: Check the input
+  ansible.builtin.assert:
+    that:
+      - windows_ad_join_user | length > 0
+      - windows_ad_join_password | length > 0
+      - windows_ad_join_hostname | length <= 15
+    fail_msg: windows_ad_join_user and windows_ad_join_password (from a credential) are needed; a hostname has at most 15 characters
+    quiet: true
+
+- name: Use the domain's DNS servers
+  ansible.windows.win_dns_client:
+    adapter_names: "*"
+    dns_servers: "{{ windows_ad_join_dns_servers }}"
+  when: windows_ad_join_dns_servers | length > 0
+
+- name: Join the domain
+  microsoft.ad.membership:
+    dns_domain_name: "{{ windows_ad_join_domain }}"
+    hostname: "{{ windows_ad_join_hostname or omit }}"
+    domain_ou_path: "{{ windows_ad_join_ou or omit }}"
+    domain_admin_user: "{{ windows_ad_join_user }}"
+    domain_admin_password: "{{ windows_ad_join_password }}"
+    state: domain
+    reboot: true
+  no_log: true
+  register: __windows_ad_join_result
+
+- name: Read the membership
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      $ErrorActionPreference = 'Stop'
+      $WhatIfPreference = $false   # read-only, also in check mode
+      $Ansible.Changed = $false
+      $cs = Get-CimInstance Win32_ComputerSystem
+      [PSCustomObject]@{ Name = $cs.Name; Domain = $cs.Domain; Joined = $cs.PartOfDomain }
+  register: __windows_ad_join_membership
+  check_mode: false
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg:
+      - "Computer: {{ __windows_ad_join_membership.output[0].Name }}"
+      - "Domain: {{ __windows_ad_join_membership.output[0].Domain }} (member: {{ __windows_ad_join_membership.output[0].Joined }})"
+      - "{{ ('Would join' if ansible_check_mode else 'Joined') if __windows_ad_join_result is changed else 'Already a member' }}"

@@ -1,0 +1,49 @@
+---
+# Point a server or client at WSUS and put it in an update ring - the same registry
+# values as the GPO "Windows Components > Windows Update" (in production usually a GPO
+# per ring; this makes it visible and testable). Automatic install is off: updates
+# are installed by the patch job.
+- name: Client - check the input
+  ansible.builtin.assert:
+    that: windows_wsus_ring in windows_wsus_rings
+    fail_msg: "windows_wsus_ring must be one of {{ windows_wsus_rings.keys() | list }}"
+    quiet: true
+
+- name: Client - Windows Update policy
+  ansible.windows.win_regedit:
+    path: "{{ item.path | default(__windows_wsus_policy) }}"
+    name: "{{ item.name }}"
+    data: "{{ item.data }}"
+    type: "{{ item.type | default('dword') }}"
+  loop:
+    - {name: WUServer, data: "{{ windows_wsus_url }}", type: string}
+    - {name: WUStatusServer, data: "{{ windows_wsus_url }}", type: string}
+    - {name: TargetGroupEnabled, data: 1}
+    - {name: TargetGroup, data: "{{ windows_wsus_rings[windows_wsus_ring] }}", type: string}
+    - {name: DoNotConnectToWindowsUpdateInternetLocations, data: 1}
+    - {path: "{{ __windows_wsus_policy }}\\AU", name: UseWUServer, data: 1}
+    - {path: "{{ __windows_wsus_policy }}\\AU", name: NoAutoUpdate, data: 1}
+  loop_control:
+    label: "{{ item.name }}={{ item.data }}"
+  vars:
+    __windows_wsus_policy: HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+  register: __windows_wsus_client_policy
+
+# not a handler: the report should come after the detection
+- name: Client - report to WSUS now (otherwise it can take hours)  # noqa: no-handler
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      if (-not $PSCmdlet.ShouldProcess('Windows Update', 'Detect and report')) { return }
+      Restart-Service wuauserv
+      (New-Object -ComObject Microsoft.Update.AutoUpdate).DetectNow()
+      & "$env:windir\system32\UsoClient.exe" StartScan 2>$null
+      $Ansible.Changed = $true
+  when: __windows_wsus_client_policy is changed
+
+- name: Client - report
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: WSUS {{ windows_wsus_url }}, ring {{ windows_wsus_rings[windows_wsus_ring] }}
+      ({{ 'changed now - shows up in WSUS after its next scan' if __windows_wsus_client_policy is changed else 'unchanged' }})

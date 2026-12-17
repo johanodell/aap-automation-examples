@@ -1,0 +1,120 @@
+---
+# Standard applications and settings for Windows 10/11 clients:
+#   - the apps in windows_client_apps_install, from the software share (as SYSTEM, so
+#     the computer account reads the share: the client must be domain joined)
+#   - Google Chrome as default browser, Edge without first-run or default prompts
+#   - consumer apps (Xbox, Solitaire, news ...) removed for all users
+#   - visual effects for best performance: without a GPU Windows 11 draws them on the
+#     CPU, which makes VMs and RDP feel slow
+# Per-user settings apply at each user's next sign-in.
+- name: Facts
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', distribution]
+
+- name: Check the input
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_name'] is search('Windows 1[01]')
+      - windows_client_apps_install | difference(windows_client_apps_catalog.keys() | list) | length == 0
+      - windows_client_apps_install | length == 0 or windows_client_apps_share | length > 0
+    fail_msg: >-
+      Windows 10/11 clients only (this is {{ ansible_facts['os_name'] }}); the apps must be in the catalog
+      ({{ windows_client_apps_catalog.keys() | list | join(', ') }}) and windows_client_apps_share must be set
+    quiet: true
+
+- name: Install the applications
+  ansible.windows.win_package:
+    path: "{{ windows_client_apps_share }}\\{{ item.file }}"
+    arguments: "{{ item.arguments | default(omit) }}"
+    creates_path: "{{ item.creates }}"
+    state: present
+  loop: "{{ __windows_client_apps_list | selectattr('creates', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true                    # SYSTEM = the computer account on the share
+  become_method: ansible.builtin.runas
+  become_user: SYSTEM
+
+- name: Install app packages for all users
+  ansible.windows.win_powershell:
+    parameters:
+      Bootstrapper: "{{ windows_client_apps_share }}\\{{ item.file }}"
+      Package: "{{ windows_client_apps_share }}\\{{ item.package_file }}"
+      Appx: "{{ item.appx }}"
+    script: "{{ lookup('ansible.builtin.file', 'install_appx.ps1') }}"
+  loop: "{{ __windows_client_apps_list | selectattr('appx', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  become_method: ansible.builtin.runas
+  become_user: SYSTEM
+
+- name: Chrome as the default browser
+  when:
+    - windows_client_apps_chrome_default | bool
+    - "'chrome' in windows_client_apps_install"
+  block:
+    - name: Chrome - default app associations file
+      ansible.windows.win_copy:
+        dest: C:\ProgramData\DefaultAppAssociations.xml
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <DefaultAssociations>
+            <Association Identifier=".htm" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+            <Association Identifier=".html" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+            <Association Identifier="http" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+            <Association Identifier="https" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+          </DefaultAssociations>
+
+    # same as the GPO "Set a default associations configuration file"
+    - name: Chrome - apply the associations at sign-in
+      ansible.windows.win_regedit:
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\System
+        name: DefaultAssociationsConfiguration
+        data: C:\ProgramData\DefaultAppAssociations.xml
+        type: string
+
+    - name: Chrome - Edge does not ask to be the default or run its first-run wizard
+      ansible.windows.win_regedit:
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Edge
+        name: "{{ item }}"
+        data: "{{ 0 if item == 'DefaultBrowserSettingEnabled' else 1 }}"
+        type: dword
+      loop: [DefaultBrowserSettingEnabled, HideFirstRunExperience]
+
+    - name: Chrome - remove the Edge shortcut from the public desktop
+      ansible.windows.win_file:
+        path: C:\Users\Public\Desktop\Microsoft Edge.lnk
+        state: absent
+
+- name: Visual effects for best performance
+  when: windows_client_apps_visual_performance | bool
+  block:
+    - name: Visual effects - no window animations (computer policy)
+      ansible.windows.win_regedit:
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\DWM
+        name: DisallowAnimations
+        data: 1
+        type: dword
+
+    - name: Visual effects - all user profiles
+      ansible.windows.win_powershell:
+        script: "{{ lookup('ansible.builtin.file', 'visual_effects.ps1') }}"
+      register: __windows_client_apps_visual
+
+- name: Remove consumer apps
+  ansible.windows.win_powershell:
+    parameters:
+      Names: "{{ windows_client_apps_consumer_apps }}"
+    script: "{{ lookup('ansible.builtin.file', 'remove_consumer_apps.ps1') }}"
+  register: __windows_client_apps_removed
+  when: windows_client_apps_remove_consumer_apps | bool
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg:
+      - "Host: {{ inventory_hostname }} ({{ ansible_facts['os_name'] }})"
+      - "Applications: {{ __windows_client_apps_list | map(attribute='name') | join(', ') or 'none' }}"
+      - "Chrome default browser: {{ windows_client_apps_chrome_default and 'chrome' in windows_client_apps_install }} (from the next sign-in)"
+      - "Consumer apps removed now: {{ __windows_client_apps_removed.output | default([]) | join(', ') or 'none' }}"
+      - "Visual effects set in: {{ __windows_client_apps_visual.output | default([]) | join(', ') or 'no changes' }}"

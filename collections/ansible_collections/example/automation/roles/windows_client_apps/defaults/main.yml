@@ -1,0 +1,31 @@
+---
+windows_client_apps_share: "{{ software_share | default('') }}"
+windows_client_apps_catalog: "{{ software_catalog | default({}) }}"
+# keys of the catalog to install; only entries with "creates" or "appx" are client apps
+windows_client_apps_install: >-
+  {{ windows_client_apps_catalog | dict2items | selectattr('value.client', 'defined')
+     | selectattr('value.client') | map(attribute='key') | list }}
+windows_client_apps_chrome_default: true
+windows_client_apps_remove_consumer_apps: true
+windows_client_apps_visual_performance: true
+windows_client_apps_consumer_apps:
+  - Microsoft.BingNews
+  - Microsoft.BingWeather
+  - Microsoft.BingSearch
+  - Microsoft.GamingApp
+  - Microsoft.XboxGamingOverlay
+  - Microsoft.XboxSpeechToTextOverlay
+  - Microsoft.XboxIdentityProvider
+  - Microsoft.Xbox.TCUI
+  - Microsoft.MicrosoftSolitaireCollection
+  - Microsoft.ZuneMusic
+  - Microsoft.ZuneVideo
+  - Microsoft.YourPhone
+  - Microsoft.WindowsFeedbackHub
+  - Microsoft.GetHelp
+  - Microsoft.Getstarted
+  - Microsoft.MicrosoftOfficeHub
+  - Microsoft.People
+  - Microsoft.Todos
+  - Microsoft.Copilot
+  - Clipchamp.Clipchamp

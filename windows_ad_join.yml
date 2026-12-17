@@ -1,0 +1,16 @@
+---
+# Join Windows servers or clients to Active Directory, optionally with a new name in
+# the same reboot. A member of the domain is left alone.
+#
+# Survey:      vm_name, new_hostname (optional, one host only)
+# Credentials: Machine (local administrator of the new machine);
+#              "AD join account" (windows_ad_join_user/windows_ad_join_password)
+- name: Join Active Directory
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Join
+      ansible.builtin.include_role:
+        name: example.automation.windows_ad_join
+      vars:
+        windows_ad_join_hostname: "{{ new_hostname | default('') }}"

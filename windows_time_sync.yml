@@ -1,0 +1,11 @@
+---
+# Correct time in the Windows domain: the PDC emulator follows external NTP servers,
+# every other member follows the domain. Each host finds its own role.
+#
+# Survey:      vm_name (default windows)
+# Credentials: Machine (domain account)
+- name: Time synchronisation
+  hosts: "{{ vm_name | default('windows') }}"
+  gather_facts: false
+  roles:
+    - role: example.automation.windows_time_sync

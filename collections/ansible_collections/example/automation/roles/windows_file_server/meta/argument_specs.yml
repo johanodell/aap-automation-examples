@@ -1,0 +1,13 @@
+---
+argument_specs:
+  main:
+    short_description: A Windows file server with shares, NTFS rules and share permissions from data
+    options:
+      windows_file_server_data_disk: {type: str, default: D, description: "Drive letter for the data disk, empty keeps the shares on C."}
+      windows_file_server_data_label: {type: str, default: Shares, description: "Volume label."}
+      windows_file_server_root: {type: str, description: "Folder that holds the share folders."}
+      windows_file_server_shares:
+        type: list
+        elements: dict
+        default: []
+        description: "Shares: {name, folder, description, ntfs, full, change, read}."

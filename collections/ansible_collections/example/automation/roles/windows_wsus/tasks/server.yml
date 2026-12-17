@@ -1,0 +1,74 @@
+---
+# WSUS with update rings (client-side targeting, the servers pick their group):
+#   test ring        approved automatically as soon as WSUS has synced them
+#                    (virus definitions: every ring at once)
+#   production ring  approved by this job once an update has been in the test ring
+#                    for windows_wsus_promote_after_days without being declined
+# Superseded updates are declined on every run. Schedule it daily.
+- name: Server - WSUS with the internal database
+  ansible.windows.win_feature:
+    name: [UpdateServices-Services, UpdateServices-WidDB, UpdateServices-UI]
+    include_management_tools: true
+    state: present
+  register: __windows_wsus_feature
+
+- name: Server - reboot if the role needs it
+  ansible.windows.win_reboot:
+  when: __windows_wsus_feature.reboot_required
+
+- name: Server - post-install with the content folder (once)
+  ansible.windows.win_powershell:
+    parameters:
+      ContentDir: "{{ windows_wsus_content_dir }}"
+    script: "{{ lookup('ansible.builtin.file', 'postinstall.ps1') }}"
+
+- name: Server - configuration, products, rings and approval rules
+  ansible.windows.win_powershell:
+    parameters:
+      Products: "{{ windows_wsus_products }}"
+      Classifications: "{{ windows_wsus_classifications.values() | list }}"
+      Languages: "{{ windows_wsus_languages }}"
+      Groups: "{{ windows_wsus_rings.values() | list }}"
+      TestRing: "{{ windows_wsus_rings.test }}"
+      ProdRing: "{{ windows_wsus_rings.production }}"
+      DefinitionId: "{{ windows_wsus_classifications['Definition Updates'] }}"
+    script: "{{ lookup('ansible.builtin.file', 'configure.ps1') }}"
+
+- name: Server - first full sync
+  ansible.windows.win_powershell:
+    script: "{{ lookup('ansible.builtin.file', 'first_sync.ps1') }}"
+
+- name: Server - decline superseded and unneeded updates, remove their files
+  ansible.windows.win_powershell:
+    parameters:
+      Patterns: "{{ windows_wsus_decline_patterns }}"
+    script: "{{ lookup('ansible.builtin.file', 'decline.ps1') }}"
+  register: __windows_wsus_declined
+
+- name: Server - promote tested updates to production
+  ansible.windows.win_powershell:
+    parameters:
+      TestRing: "{{ windows_wsus_rings.test }}"
+      ProdRing: "{{ windows_wsus_rings.production }}"
+      Days: "{{ windows_wsus_promote_after_days }}"
+    script: "{{ lookup('ansible.builtin.file', 'promote.ps1') }}"
+  register: __windows_wsus_promoted
+
+- name: Server - read the status
+  ansible.windows.win_powershell:
+    parameters:
+      Groups: "{{ windows_wsus_rings.values() | list }}"
+    script: "{{ lookup('ansible.builtin.file', 'status.ps1') }}"
+  register: __windows_wsus_status
+  when: not ansible_check_mode
+
+- name: Server - report
+  ansible.builtin.debug:
+    msg:
+      - >-
+        WSUS: {{ __windows_wsus_status.output[0].Url | default('-') }}, sync {{ __windows_wsus_status.output[0].SyncStatus | default('-') }},
+        last {{ __windows_wsus_status.output[0].LastSync | default('-') }}
+      - "Updates: {{ __windows_wsus_status.output[0].Updates | default('-') }}, content {{ __windows_wsus_status.output[0].ContentGB | default('-') }} GB"
+      - "{{ __windows_wsus_status.output[0].Computers | default([]) }}"
+      - "Declined now: {{ __windows_wsus_declined.output[0] | default('-') }}"
+      - "Promoted to production now: {{ __windows_wsus_promoted.output | default([]) | join(', ') or 'none' }}"
