@@ -4,8 +4,8 @@
 windows_web_rolling_update_action: content
 windows_web_rolling_update_version: v2
 
-# The load balancer. Only haproxy is implemented: add lb_<provider>_read.yml and
-# lb_<provider>_set.yml for F5, NetScaler or another one.
+# The load balancer. Only haproxy is implemented. For F5, NetScaler or another one add
+# tasks/lb_<provider>_read.yml, _set.yml, _wait_drained.yml and _wait_up.yml.
 windows_web_rolling_update_lb_provider: haproxy
 windows_web_rolling_update_lb_pool: iis
 windows_web_rolling_update_haproxy_host: haproxy-admin.example.com

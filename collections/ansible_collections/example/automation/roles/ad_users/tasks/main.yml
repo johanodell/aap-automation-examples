@@ -73,8 +73,9 @@
       {%- set names = __ad_users_existing.objects | map(attribute='sAMAccountName') | list -%}
       {%- set out = [] -%}
       {%- for u, r in ad_users_list | zip(__ad_users_result.results) -%}
-      {%-   set a = 'removed' if u.state | default('present') == 'absent' else 'created' if u.username not in names
-                    else 'updated' if r.changed else 'unchanged' -%}
+      {%-   set a = ('removed' if u.state | default('present') == 'absent' else 'created' if u.username not in names
+                    else 'updated' if r.changed else 'unchanged') if not r.failed | default(false) else 'FAILED' -%}
+      {%-   set a = ('would be ' ~ a) if ansible_check_mode and a in ['removed', 'created', 'updated'] else a -%}
       {%-   set _ = out.append(u.username ~ ': ' ~ a ~ (' (disabled)' if not u.enabled | default(true) else '')) -%}
       {%- endfor -%}
       {{ out }}

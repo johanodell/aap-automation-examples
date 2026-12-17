@@ -54,7 +54,7 @@
   when: not ansible_check_mode
 
 - name: Wait for the open requests to finish
-  ansible.builtin.include_tasks: wait_drained.yml
+  ansible.builtin.include_tasks: "lb_{{ windows_web_rolling_update_lb_provider }}_wait_drained.yml"
   when: not ansible_check_mode
 
 - name: Take the server out of the pool
@@ -117,7 +117,7 @@
   when: not ansible_check_mode
 
 - name: Wait until the load balancer sends traffic to it again
-  ansible.builtin.include_tasks: wait_up.yml
+  ansible.builtin.include_tasks: "lb_{{ windows_web_rolling_update_lb_provider }}_wait_up.yml"
   when: not ansible_check_mode
 
 - name: Close the maintenance window

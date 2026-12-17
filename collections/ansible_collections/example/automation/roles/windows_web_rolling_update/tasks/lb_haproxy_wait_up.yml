@@ -1,0 +1,13 @@
+---
+- name: HAProxy - wait until the server is UP
+  ansible.builtin.command: "{{ __windows_web_rolling_update_haproxy_cli }} stat {{ windows_web_rolling_update_lb_pool }}"
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  register: __windows_web_rolling_update_haproxy_up
+  until: (__windows_web_rolling_update_haproxy_up.stdout | from_json)[inventory_hostname].status is match('^UP')
+  retries: 15
+  delay: 2
+  changed_when: false

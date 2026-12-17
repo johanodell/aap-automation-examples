@@ -81,7 +81,7 @@
 - name: Create - report the result
   ansible.builtin.debug:
     msg:
-      - "Created: {{ ad_users_new_firstname | trim }} {{ ad_users_new_surname | trim }}"
+      - "{{ 'Would create' if ansible_check_mode else 'Created' }}: {{ ad_users_new_firstname | trim }} {{ ad_users_new_surname | trim }}"
       - "Username: {{ __ad_users_new_username }} / {{ __ad_users_new_username }}@{{ ad_users_domain }}"
       - "Groups: {{ ad_users_new_groups | join(', ') or '(none)' }}"
       - "Ticket: {{ ad_users_new_ticket or '-' }}"

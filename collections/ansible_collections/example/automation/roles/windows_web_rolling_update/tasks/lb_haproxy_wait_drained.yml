@@ -1,0 +1,15 @@
+---
+- name: HAProxy - wait for the open sessions to finish
+  ansible.builtin.command: "{{ __windows_web_rolling_update_haproxy_cli }} stat {{ windows_web_rolling_update_lb_pool }}"
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  register: __windows_web_rolling_update_haproxy_drain
+  until: (__windows_web_rolling_update_haproxy_drain.stdout | from_json)[inventory_hostname].sessions | int == 0
+  retries: "{{ (windows_web_rolling_update_drain_timeout | int / 2) | round(0, 'ceil') | int }}"
+  delay: 2
+  changed_when: false
+  # sessions left after the timeout are cut when the server goes into maintenance
+  failed_when: false
