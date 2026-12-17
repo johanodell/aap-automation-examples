@@ -1,0 +1,114 @@
+---
+# Report changes to CIS-controlled files to Kafka, where Event-Driven Ansible starts the
+# repair for that host and area only:
+#   auditd   watches the files of each area (key cis_<area>)
+#   audisp   the syslog plugin hands audit records to rsyslog
+#   rsyslog  keeps the records with a cis_ key that a person made (not the automation
+#            account) and sends them as JSON to Kafka (role rsyslog_kafka_client)
+- name: Watch - check the platform
+  ansible.builtin.include_tasks: check_platform.yml
+
+- name: Watch - apply
+  when: cis_drift_watch_state == 'apply'
+  block:
+    - name: Watch - set up the Kafka client
+      ansible.builtin.include_role:
+        name: example.automation.rsyslog_kafka_client
+
+    - name: Watch - install the audit syslog plugin, OpenSCAP and the CIS content
+      ansible.builtin.dnf:
+        name: [audispd-plugins, openscap-scanner, scap-security-guide]
+        state: present
+
+    - name: Watch - audit rules must not be locked (-e 2)
+      ansible.builtin.command: auditctl -s
+      register: __cis_drift_audit_status
+      changed_when: false
+      failed_when: __cis_drift_audit_status.stdout is search('enabled 2')
+      check_mode: false
+
+    - name: Watch - find the watched paths that exist
+      ansible.builtin.stat:
+        path: "{{ item.1 }}"
+        get_checksum: false
+      loop: "{{ cis_drift_areas | dict2items | subelements('value.paths') }}"
+      loop_control:
+        label: "{{ item.1 }}"
+      register: __cis_drift_watched
+
+    - name: Watch - look up the users whose changes are not reported
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ item }}"
+        fail_key: false
+      loop: "{{ cis_drift_ignore_users }}"
+      register: __cis_drift_ignore_lookup
+
+    - name: Watch - write the audit watches
+      ansible.builtin.template:
+        src: cis_drift.rules.j2
+        dest: "{{ __cis_drift_audit_rules_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Load audit rules
+
+    - name: Watch - send audit records to syslog
+      ansible.builtin.lineinfile:
+        path: "{{ __cis_drift_syslog_plugin }}"
+        regexp: '^active\s*='
+        line: active = yes
+      notify: Restart auditd
+
+    - name: Watch - send CIS audit records to Kafka
+      ansible.builtin.template:
+        src: cis_drift_kafka.conf.j2
+        dest: "{{ __cis_drift_rsyslog_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+      vars:
+        __cis_drift_ignore_uids: >-
+          {{ __cis_drift_ignore_lookup.results | selectattr('ansible_facts', 'defined')
+             | map(attribute='ansible_facts.getent_passwd') | select
+             | map('dict2items') | map('first') | map(attribute='value.1') | list }}
+      notify: Restart rsyslog
+
+    # the file alone cannot be validated: omkafka is loaded in another file
+    - name: Watch - validate the whole rsyslog configuration
+      ansible.builtin.command: rsyslogd -N1
+      changed_when: false
+
+- name: Watch - remove
+  when: cis_drift_watch_state == 'remove'
+  block:
+    - name: Watch - remove the watches and the Kafka output
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: ["{{ __cis_drift_audit_rules_file }}", "{{ __cis_drift_rsyslog_file }}"]
+      notify: [Load audit rules, Restart rsyslog]
+
+    - name: Watch - stop sending audit records to syslog
+      ansible.builtin.lineinfile:
+        path: "{{ __cis_drift_syslog_plugin }}"
+        regexp: '^active\s*='
+        line: active = no
+      failed_when: false
+      notify: Restart auditd
+
+- name: Watch - apply the changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Watch - read the loaded watches
+  ansible.builtin.command: auditctl -l
+  register: __cis_drift_rules
+  changed_when: false
+  check_mode: false
+
+- name: Watch - report
+  ansible.builtin.debug:
+    msg: >-
+      {{ __cis_drift_rules.stdout_lines | select('search', '-k cis_') | list | length }} watches
+      ({{ __cis_drift_rules.stdout_lines | map('regex_search', '-k cis_([a-z]+)', '\1') | select | map('first')
+          | unique | sort | join(', ') or 'none' }}), events to topic {{ cis_drift_topic }}

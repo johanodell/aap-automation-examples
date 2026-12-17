@@ -1,0 +1,47 @@
+---
+# What AIDE watches: binaries, boot, services, scheduled jobs, preloads and SSH keys.
+# Settings in /etc that CIS covers (ssh, sudo, sysctl, PAM, audit) are watched by the
+# role cis_drift - auditd says who and when, AIDE what.
+# An entry: a path regex as AIDE reads it and the rule; '!' in front excludes.
+aide_selection:
+  - /usr/bin CONTENT
+  - /usr/sbin CONTENT
+  - /usr/local CONTENT
+  - /boot CONTENT
+  - "!/boot/grub2/grubenv$"           # rewritten at every boot
+  - /usr/lib/systemd/system CONTENT
+  - /etc/systemd/system CONTENT
+  - /etc/crontab$ CONTENT
+  - /etc/cron.d CONTENT
+  - /etc/cron.hourly CONTENT
+  - /etc/cron.daily CONTENT
+  - /var/spool/cron CONTENT
+  - /etc/ld.so.preload$ CONTENT
+  - /etc/ld.so.conf.d CONTENT
+  - /etc/profile.d CONTENT
+  - /root/\.ssh CONTENT
+  - /home/[^/]+/\.ssh CONTENT
+# Site additions, for example application content
+aide_extra_selection: []
+
+# Files Ansible manages that no RPM package owns. When one is changed by hand the
+# remediation runs the role that writes it again, without an approval. This list
+# decides - not a comment "Ansible managed" in the file, which anyone can write.
+#   path       the exact file (a new file next to it still waits for a person)
+#   role       the role that writes it
+#   tasks_from optional entry point of that role
+aide_managed: []
+
+aide_check_interval: 30min
+aide_topic: rhel-file-integrity
+aide_quarantine_dir: /var/lib/aide-quarantine
+
+# watch: apply | remove (the AIDE package and database stay)
+aide_watch_state: apply
+
+# remediate: restore | accept | reject; the event from Kafka, for the report
+aide_mode: restore
+aide_event: {}
+
+# simulate: trojan | dropper | protected | all
+aide_simulate: trojan

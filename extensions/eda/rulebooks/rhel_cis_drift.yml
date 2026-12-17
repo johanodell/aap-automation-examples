@@ -1,0 +1,59 @@
+---
+# Event-Driven Ansible: CIS drift on RHEL, from Kafka.
+#
+# The playbook rhel_cis_drift_watch.yml makes each RHEL server send an event to the Kafka topic
+# rhel-cis-drift when someone changes a CIS-controlled file:
+#   {"host": "rhel-app01", "time": "...", "group": "ssh", "audit": "type=SYSCALL ... key=\"cis_ssh\""}
+# This rulebook starts the CIS check and repair for that host and area only.
+#
+# One change is several audit records (an editor writes, renames, chmods), so events
+# are collected per host + area for 30 seconds and the repair starts once.
+#
+# once_after gives ONE action for everything collected in the window: with a single
+# host + area the event is `event`, with several it is `events` (m_0, m_1, ...) and
+# `event` does not exist. The job gets them all and each host only checks its own areas.
+#
+# Variables come from the Kafka EDA credential (docs/aap-setup.md):
+#   kafka_host, kafka_port, kafka_username, kafka_password; the cluster CA is written
+#   to a file by EDA and ansible-rulebook names it eda.filename.kafka_ca
+- name: RHEL CIS drift from Kafka
+  hosts: all
+  sources:
+    - name: cis_drift
+      ansible.eda.kafka:
+        host: "{{ kafka_host }}"
+        port: "{{ kafka_port | default(9093) }}"
+        topic: rhel-cis-drift
+        group_id: eda-cis-drift
+        offset: latest
+        security_protocol: SASL_SSL
+        sasl_mechanism: SCRAM-SHA-512
+        sasl_plain_username: "{{ kafka_username }}"
+        sasl_plain_password: "{{ kafka_password }}"
+        cafile: "{{ eda.filename.kafka_ca }}"
+
+  rules:
+    - name: CIS setting changed - check and repair
+      condition: >-
+        event.body.group is defined and
+        event.body.group in ["ssh", "sudo", "sysctl", "accounts", "audit"]
+      throttle:
+        once_after: 30 seconds
+        group_by_attributes:
+          - event.body.host
+          - event.body.group
+      action:
+        run_job_template:
+          name: RHEL - CIS drift remediate
+          organization: Default
+          job_args:
+            extra_vars:
+              vm_name: "{{ (events.values() if events is defined else [event]) | map(attribute='body.host') | unique | join(',') }}"
+              cis_mode: remediate
+              drift_events: "{{ (events.values() if events is defined else [event]) | map(attribute='body') | list }}"
+
+    - name: Anything else - just log it
+      condition: event.body is defined
+      action:
+        debug:
+          msg: "Unhandled event: {{ event.body }}"

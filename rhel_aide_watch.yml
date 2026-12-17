@@ -1,0 +1,18 @@
+---
+# AIDE file integrity on RHEL: a check on a timer, new differences to Kafka, where
+# Event-Driven Ansible starts the workflow "RHEL - AIDE file integrity".
+#
+# Survey:      vm_name, aide_watch_state (apply | remove), aide_interval (default 30min)
+# Credentials: Machine (become), Kafka client (mTLS)
+- name: AIDE file integrity watch
+  hosts: "{{ vm_name }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Set up the watch
+      ansible.builtin.include_role:
+        name: example.automation.aide
+        tasks_from: watch
+      vars:
+        aide_watch_state: "{{ aide_state | default('apply') }}"
+        aide_check_interval: "{{ aide_interval | default('30min') }}"

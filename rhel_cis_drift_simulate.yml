@@ -1,0 +1,17 @@
+---
+# Change a CIS-controlled setting on a TEST server the way a person would, so the
+# watch reports it and the repair runs.
+#
+# Survey:      vm_name, cis_simulate (ssh | sysctl | sudo)
+# Credentials: Machine (become)
+- name: CIS drift - simulate a manual change
+  hosts: "{{ vm_name }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Simulate
+      ansible.builtin.include_role:
+        name: example.automation.cis_drift
+        tasks_from: simulate
+      vars:
+        cis_drift_simulate: "{{ cis_simulate | default('ssh') }}"

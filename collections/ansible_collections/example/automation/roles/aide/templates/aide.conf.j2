@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+@@define DBDIR /var/lib/aide
+@@define LOGDIR /var/log/aide
+database_in=file:@@{DBDIR}/aide.db.gz
+database_out=file:@@{DBDIR}/aide.db.new.gz
+gzip_dbout=yes
+log_level=warning
+report_level=changed_attributes
+report_format=json
+report_url=file:@@{LOGDIR}/aide.log
+report_url=stdout
+
+# content, type, permissions, owner, group, links, size, ACLs, SELinux, xattrs -
+# no times or inodes: a reinstalled package file matches again
+CONTENT = sha512+ftype+p+u+g+n+s+acl+selinux+xattrs
+
+{% for line in aide_selection + aide_extra_selection %}
+{{ line }}
+{% endfor %}

@@ -1,0 +1,12 @@
+---
+# From a custom credential "Kafka client (mTLS)" (see docs/aap-setup.md): a client
+# certificate from the cluster's clients CA, write access to the topics only.
+rsyslog_kafka_client_bootstrap: "{{ kafka_bootstrap | default('') }}"
+rsyslog_kafka_client_ca_cert: "{{ kafka_ca_cert | default('') }}"
+rsyslog_kafka_client_cert: "{{ kafka_client_cert | default('') }}"
+rsyslog_kafka_client_key: "{{ kafka_client_key | default('') }}"
+
+rsyslog_kafka_client_ca_file: /etc/pki/rsyslog/kafka-ca.crt
+rsyslog_kafka_client_cert_file: /etc/pki/rsyslog/kafka-client.crt
+rsyslog_kafka_client_key_file: /etc/pki/rsyslog/kafka-client.key
+rsyslog_kafka_client_module_file: /etc/rsyslog.d/39-omkafka.conf

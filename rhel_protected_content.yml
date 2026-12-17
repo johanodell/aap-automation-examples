@@ -1,0 +1,12 @@
+---
+# Example content that Ansible manages: /srv/protected/index.html. With
+# aide_managed in the inventory (group_vars/rhel.yml) AIDE puts it back without asking.
+#
+# Survey:      vm_name
+# Credentials: Machine (become)
+- name: Protected content
+  hosts: "{{ vm_name }}"
+  become: true
+  gather_facts: false
+  roles:
+    - role: example.automation.protected_content

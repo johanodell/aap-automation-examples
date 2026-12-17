@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Example content that Ansible manages and AIDE protects
+    options:
+      protected_content_dir:
+        type: path
+        default: /srv/protected
+        description: Folder of the content.

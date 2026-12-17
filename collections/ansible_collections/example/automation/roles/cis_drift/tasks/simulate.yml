@@ -1,0 +1,18 @@
+---
+# Change a CIS-controlled setting the way a person would, so the watch reports it.
+# The change runs through systemd-run, outside the automation account's login session:
+# its audit records carry no auid of the automation account.
+- name: Simulate - check the input
+  ansible.builtin.assert:
+    that: cis_drift_simulate in __cis_drift_simulations
+    fail_msg: "cis_drift_simulate: {{ __cis_drift_simulations.keys() | list }}"
+    quiet: true
+
+- name: Simulate - change the setting outside the automation session
+  ansible.builtin.command:
+    argv: [systemd-run, --wait, --quiet, --collect, /bin/sh, -c, "{{ __cis_drift_simulations[cis_drift_simulate] }}"]
+  changed_when: true
+
+- name: Simulate - done
+  ansible.builtin.debug:
+    msg: "Changed {{ cis_drift_simulate }} on {{ inventory_hostname }} - the watch reports it within seconds"

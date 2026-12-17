@@ -1,0 +1,189 @@
+---
+# Check and repair only the areas that changed, with the CIS profile of the
+# scap-security-guide that ships with RHEL:
+#   1. who changed what: the audit trail of the area (last 10 minutes)
+#   2. check the CIS rules of the area with OpenSCAP
+#   3. remediate: back up the area's files, repair the failed rules, validate
+#      (sshd -t, visudo -c), reload what reads them, check again
+#   4. report in the job and an Elastic case per host and area
+# The repair runs as the automation account, which the watch does not report, so it
+# does not trigger itself.
+- name: Remediate - check the platform
+  ansible.builtin.include_tasks: check_platform.yml
+
+- name: Remediate - check the input
+  ansible.builtin.assert:
+    that:
+      - __cis_drift_areas_now | length > 0
+      - __cis_drift_areas_now | difference(cis_drift_areas.keys() | list) | length == 0
+    fail_msg: "Areas must be some of {{ cis_drift_areas.keys() | list }} (got {{ __cis_drift_areas_now }})"
+    quiet: true
+
+- name: Remediate - install OpenSCAP and the CIS content
+  ansible.builtin.dnf:
+    name: [openscap-scanner, scap-security-guide]
+    state: present
+
+- name: Remediate - read the audit trail (who changed what, last 10 minutes)
+  ansible.builtin.shell: |
+    set -o pipefail
+    for a in {{ __cis_drift_areas_now | join(' ') }}; do
+      ausearch -m SYSCALL -k "cis_$a" -ts recent --format text 2>/dev/null
+    done | grep -v '^<no matches>' | tail -n 25
+  args:
+    executable: /bin/bash
+  register: __cis_drift_trail
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Remediate - list the CIS rules of the areas
+  ansible.builtin.script:
+    cmd: >-
+      ssg_profile_rules.py {{ __cis_drift_ds }} {{ cis_drift_profile }}
+      {{ __cis_drift_areas_now | map('extract', cis_drift_areas, 'rules') | join('|') | quote }}
+      {{ cis_drift_skip_rules | join(' ') }}
+    executable: /usr/bin/python3
+  register: __cis_drift_rules_out
+  changed_when: false
+  check_mode: false
+
+- name: Remediate - check before
+  ansible.builtin.shell: |
+    set -o pipefail
+    oscap xccdf eval --profile {{ __cis_drift_profile_id }} \
+      {% for r in __cis_drift_rules_out.stdout_lines | map('trim') | select %}--rule {{ __cis_drift_rule_prefix }}{{ r }} {% endfor %}\
+      {{ __cis_drift_ds }} | {{ __cis_drift_oscap_results }}
+  args:
+    executable: /bin/bash
+  register: __cis_drift_before
+  changed_when: false
+  failed_when: __cis_drift_before.rc not in [0, 2]   # oscap: 0 all pass, 2 some rule failed
+  check_mode: false
+  when: __cis_drift_rules_out.stdout_lines | map('trim') | select | list | length > 0
+
+- name: Remediate - the failed rules
+  ansible.builtin.set_fact:
+    __cis_drift_failed: >-
+      {{ __cis_drift_before.stdout_lines | default([]) | select('search', ' fail$') | map('split', ' ') | map('first') | list }}
+
+- name: Remediate - repair
+  when:
+    - cis_drift_mode == 'remediate'
+    - __cis_drift_failed | length > 0
+  block:
+    - name: Remediate - back up the files of the areas
+      ansible.builtin.shell: |
+        install -d -m 0700 {{ cis_drift_backup_dir }}
+        f={{ cis_drift_backup_dir }}/{{ __cis_drift_areas_now | join('-') }}-$(date +%Y%m%d-%H%M%S).tar.gz
+        tar -czf "$f" --ignore-failed-read {{ __cis_drift_areas_now | map('extract', cis_drift_areas, 'paths') | flatten | join(' ') }} 2>/dev/null
+        echo "$f"
+      register: __cis_drift_backup
+      changed_when: true
+
+    - name: Remediate - repair the failed rules with OpenSCAP
+      ansible.builtin.shell: |
+        set -o pipefail
+        oscap xccdf eval --remediate --profile {{ __cis_drift_profile_id }} \
+          {% for r in __cis_drift_failed %}--rule {{ __cis_drift_rule_prefix }}{{ r }} {% endfor %}\
+          {{ __cis_drift_ds }} | {{ __cis_drift_oscap_results }}
+      args:
+        executable: /bin/bash
+      changed_when: true
+      failed_when: false
+
+    - name: Remediate - validate the sshd configuration
+      ansible.builtin.command: sshd -t
+      changed_when: false
+      when: "'ssh' in __cis_drift_areas_now"
+
+    - name: Remediate - reload sshd
+      ansible.builtin.systemd_service:
+        name: sshd
+        state: reloaded
+      when: "'ssh' in __cis_drift_areas_now"
+
+    - name: Remediate - validate the sudoers files
+      ansible.builtin.command: visudo -c
+      changed_when: false
+      when: "'sudo' in __cis_drift_areas_now"
+
+    - name: Remediate - load the kernel parameters from the files
+      ansible.builtin.command: sysctl --system
+      changed_when: true
+      when: "'sysctl' in __cis_drift_areas_now"
+
+# auditctl -l prints watches as "-k cis_<area>" and syscall rules as "key=cis_<area>"
+- name: Remediate - put the audit watches back
+  ansible.builtin.shell: |
+    if [ -f {{ __cis_drift_audit_rules_file }} ] && ! grep -q -e '-k cis_' -e 'key=cis_' <<< "$(auditctl -l)"; then
+      augenrules --load && echo reloaded
+    fi
+  args:
+    executable: /bin/bash
+  register: __cis_drift_watches
+  changed_when: "'reloaded' in __cis_drift_watches.stdout"
+  when:
+    - cis_drift_mode == 'remediate'
+    - "'audit' in __cis_drift_areas_now"
+
+- name: Remediate - check after
+  ansible.builtin.shell: |
+    set -o pipefail
+    oscap xccdf eval --profile {{ __cis_drift_profile_id }} \
+      {% for r in __cis_drift_failed %}--rule {{ __cis_drift_rule_prefix }}{{ r }} {% endfor %}\
+      {{ __cis_drift_ds }} | {{ __cis_drift_oscap_results }}
+  args:
+    executable: /bin/bash
+  register: __cis_drift_after
+  changed_when: false
+  failed_when: __cis_drift_after.rc not in [0, 2]
+  when:
+    - cis_drift_mode == 'remediate'
+    - __cis_drift_failed | length > 0
+    - not ansible_check_mode
+
+- name: Remediate - the result
+  ansible.builtin.set_fact:
+    cis_drift_result:
+      host: "{{ inventory_hostname }}"
+      areas: "{{ __cis_drift_areas_now }}"
+      checked: "{{ __cis_drift_rules_out.stdout_lines | map('trim') | select | list | length }}"
+      failed: "{{ __cis_drift_failed }}"
+      after: "{{ dict(__cis_drift_after.stdout_lines | default([]) | map('split', ' ')) }}"
+      still_failing: >-
+        {{ __cis_drift_after.stdout_lines | default([]) | select('search', ' (fail|error)$') | map('split', ' ') | map('first') | list }}
+      trail: "{{ __cis_drift_trail.stdout_lines | default([]) }}"
+      backup: "{{ __cis_drift_backup.stdout | default('') }}"
+    __cis_drift_report: "{{ lookup('ansible.builtin.template', 'report.md.j2') }}"
+
+- name: Remediate - report
+  ansible.builtin.debug:
+    msg: "{{ __cis_drift_report.split('\n') }}"
+
+- name: Remediate - write the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ inventory_hostname }}/cis-{{ __cis_drift_areas_now | join('-') }}"
+    elastic_case_title: "{{ inventory_hostname }}: CIS setting changed ({{ __cis_drift_areas_now | join(', ') }})"
+    elastic_case_description: >-
+      A CIS-controlled setting ({{ __cis_drift_areas_now | join(', ') }}) was changed on `{{ inventory_hostname }}`
+      outside automation. Event-Driven Ansible got the audit event from Kafka and started the CIS check and
+      repair with the CIS profile of scap-security-guide. Each run is written here.
+    elastic_case_tags: [rhel, cis, ansible, "host:{{ inventory_hostname }}", "cis:{{ __cis_drift_areas_now | join('-') }}"]
+    elastic_case_create: "{{ 'always' if cis_drift_result.failed else 'never' }}"
+    elastic_case_alerts: []
+    elastic_case_comment: "{{ __cis_drift_report }}"
+    elastic_case_status: >-
+      {{ 'closed' if (cis_drift_mode == 'remediate' and cis_drift_result.failed and not cis_drift_result.still_failing) else '' }}
+
+- name: Remediate - fail when rules still fail
+  ansible.builtin.fail:
+    msg: "Still failing after the repair: {{ cis_drift_result.still_failing | join(', ') }}"
+  when: cis_drift_result.still_failing | length > 0
+
+- name: Remediate - publish the result
+  ansible.builtin.set_stats:
+    data:
+      cis_drift: "{{ {inventory_hostname: {'failed': cis_drift_result.failed, 'still_failing': cis_drift_result.still_failing}} }}"

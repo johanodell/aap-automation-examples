@@ -1,0 +1,26 @@
+**CIS drift on {{ inventory_hostname }}: {{ cis_drift_result.areas | join(', ') }}** ({{ cis_drift_profile }}, {{ cis_drift_mode }})
+{% for e in __cis_drift_my_events %}
+
+Event from Kafka at {{ e.time | default('?') }} ({{ e.group }}): `{{ (e.audit | default(''))[:300] }}`
+{% endfor %}
+
+Who changed what (audit trail, last 10 minutes):
+{% for l in cis_drift_result.trail %}
+- {{ l }}
+{% else %}
+- nothing found
+{% endfor %}
+
+{{ cis_drift_result.checked }} CIS rules checked, {{ cis_drift_result.failed | length }} failed{{ '' if cis_drift_mode == 'remediate' else ' (check only, nothing changed)' }}.
+{% if cis_drift_result.failed %}
+
+| Rule | Before | After |
+|---|---|---|
+{% for r in cis_drift_result.failed %}
+| {{ r }} | fail | {{ cis_drift_result.after[r] | default('-') }} |
+{% endfor %}
+{% endif %}
+{% if cis_drift_result.backup %}
+
+Backup before the repair: `{{ cis_drift_result.backup }}`
+{% endif %}

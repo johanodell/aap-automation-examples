@@ -1,0 +1,137 @@
+---
+# AIDE on a timer, new differences to Kafka:
+#   AIDE     a focused configuration: content, permissions, owner, SELinux context -
+#            no times or inodes, so a reinstalled package file matches again
+#   timer    aide-check.timer runs aide-report --event: aide --check, a verdict per
+#            difference, one syslog line when the differences are new
+#   rsyslog  that line goes as JSON to Kafka (role rsyslog_kafka_client)
+- name: Watch - RHEL 9 or later
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] | int >= 9
+    fail_msg: AIDE watch needs RHEL 9 or later (gather facts in the play)
+    quiet: true
+
+- name: Watch - apply
+  when: aide_watch_state == 'apply'
+  block:
+    - name: Watch - set up the Kafka client
+      ansible.builtin.include_role:
+        name: example.automation.rsyslog_kafka_client
+
+    - name: Watch - install AIDE
+      ansible.builtin.dnf:
+        name: aide
+        state: present
+
+    - name: Watch - install the report script
+      ansible.builtin.copy:
+        src: aide_report.py
+        dest: "{{ __aide_report_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+      register: __aide_script
+
+    - name: Watch - write the AIDE configuration
+      ansible.builtin.template:
+        src: aide.conf.j2
+        dest: /etc/aide.conf
+        owner: root
+        group: root
+        mode: "0600"
+        backup: true
+        validate: aide --config-check -c %s
+      register: __aide_config
+
+    - name: Watch - write the check service and timer
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [aide-check.service, aide-check.timer]
+      register: __aide_units
+      notify: Reload systemd
+
+    - name: Watch - send the AIDE results to Kafka
+      ansible.builtin.template:
+        src: aide_kafka.conf.j2
+        dest: "{{ __aide_rsyslog_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Restart rsyslog
+
+    # the file alone cannot be validated: omkafka is loaded in another file
+    - name: Watch - validate the whole rsyslog configuration
+      ansible.builtin.command: rsyslogd -N1
+      changed_when: false
+
+    - name: Watch - apply the changes now
+      ansible.builtin.meta: flush_handlers
+
+    # enabled (a symlink in /etc/systemd/system) before the baseline, started after
+    - name: Watch - enable the timer
+      ansible.builtin.systemd_service:
+        name: aide-check.timer
+        enabled: true
+      register: __aide_timer_enabled
+
+    - name: Watch - look for the baseline
+      ansible.builtin.stat:
+        path: "{{ __aide_db }}"
+      register: __aide_baseline
+
+    # a new configuration, script or unit means a new baseline: otherwise they would
+    # show up as differences themselves
+    - name: Watch - build the baseline (aide --init, a few minutes)
+      ansible.builtin.shell: |
+        set -e
+        aide --init >/dev/null
+        mv -f {{ __aide_db_new }} {{ __aide_db }}
+        rm -f /var/lib/aide/last-reported
+      async: 1800
+      poll: 15
+      register: __aide_init
+      changed_when: true
+      when: >-
+        not __aide_baseline.stat.exists or __aide_config is changed or __aide_script is changed
+        or __aide_units is changed or __aide_timer_enabled is changed
+
+    - name: Watch - start the timer
+      ansible.builtin.systemd_service:
+        name: aide-check.timer
+        state: started
+
+- name: Watch - remove
+  when: aide_watch_state == 'remove'
+  block:
+    - name: Watch - stop the timer
+      ansible.builtin.systemd_service:
+        name: aide-check.timer
+        enabled: false
+        state: stopped
+      failed_when: false
+
+    - name: Watch - remove the timer, service, rsyslog file and script
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/aide-check.timer
+        - /etc/systemd/system/aide-check.service
+        - "{{ __aide_rsyslog_file }}"
+        - "{{ __aide_report_script }}"
+      notify: [Reload systemd, Restart rsyslog]
+
+    - name: Watch - apply the removal now
+      ansible.builtin.meta: flush_handlers
+
+- name: Watch - report
+  ansible.builtin.debug:
+    msg: >-
+      {{ ('AIDE baseline ' ~ ('rebuilt' if __aide_init is changed else 'kept') ~ ', checked every ' ~ aide_check_interval)
+         if aide_watch_state == 'apply' else 'AIDE watch removed' }}

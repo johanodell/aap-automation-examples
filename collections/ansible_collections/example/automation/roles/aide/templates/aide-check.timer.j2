@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=AIDE file integrity check every {{ aide_check_interval }}
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec={{ aide_check_interval }}
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

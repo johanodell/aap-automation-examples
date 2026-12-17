@@ -1,0 +1,68 @@
+---
+argument_specs:
+  watch:
+    short_description: Report changes to CIS-controlled files to Kafka
+    description:
+      - auditd watches the files of each area, rsyslog sends the records a person made to Kafka.
+      - Needs the Kafka client credential (role rsyslog_kafka_client) and gathered facts.
+    options:
+      cis_drift_watch_state:
+        type: str
+        default: apply
+        choices: [apply, remove]
+        description: Set up or remove the watch.
+      cis_drift_areas:
+        type: dict
+        description: Area to C({paths, rules}).
+      cis_drift_ignore_users:
+        type: list
+        elements: str
+        description: Login users whose changes are not reported. Defaults to the automation account.
+      cis_drift_topic:
+        type: str
+        default: rhel-cis-drift
+        description: Kafka topic.
+  remediate:
+    short_description: Check and repair the CIS rules of the areas that changed
+    description:
+      - OpenSCAP with the CIS profile of scap-security-guide, only the rules of the given areas.
+      - Writes an Elastic case per host and area. Sets C(cis_drift_result).
+    options:
+      cis_drift_mode:
+        type: str
+        default: remediate
+        choices: [remediate, check]
+        description: Repair, or check only.
+      cis_drift_check_areas:
+        type: list
+        elements: str
+        default: []
+        description: Areas to check when there are no events.
+      cis_drift_events:
+        type: list
+        elements: dict
+        default: []
+        description: Events from Kafka; each host checks the areas of its own events.
+      cis_drift_areas:
+        type: dict
+        description: Area to C({paths, rules}).
+      cis_drift_profile:
+        type: str
+        default: cis_server_l1
+        description: Profile in the scap-security-guide datastream.
+      cis_drift_skip_rules:
+        type: list
+        elements: str
+        description: Rules never applied automatically.
+      cis_drift_backup_dir:
+        type: path
+        default: /var/lib/cis-drift
+        description: Backups of the files before a repair.
+  simulate:
+    short_description: Change a CIS-controlled setting like a person would, on a test server
+    options:
+      cis_drift_simulate:
+        type: str
+        default: ssh
+        choices: [ssh, sysctl, sudo]
+        description: What to change.

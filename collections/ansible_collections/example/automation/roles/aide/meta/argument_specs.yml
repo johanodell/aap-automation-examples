@@ -1,0 +1,64 @@
+---
+argument_specs:
+  watch:
+    short_description: Run AIDE on a timer and send new differences to Kafka
+    description:
+      - Installs AIDE with a focused configuration, a report script and a systemd timer.
+      - Needs the Kafka client credential (role rsyslog_kafka_client) and gathered facts.
+    options:
+      aide_watch_state:
+        type: str
+        default: apply
+        choices: [apply, remove]
+        description: Set up or remove the watch. The AIDE package and database stay.
+      aide_selection:
+        type: list
+        elements: str
+        description: AIDE selection lines.
+      aide_extra_selection:
+        type: list
+        elements: str
+        default: []
+        description: Site additions to the selection.
+      aide_check_interval:
+        type: str
+        default: 30min
+        description: How often to check (systemd time span).
+      aide_topic:
+        type: str
+        default: rhel-file-integrity
+        description: Kafka topic.
+  remediate:
+    short_description: Act on the differences AIDE found
+    description:
+      - C(restore) reinstalls package files, runs the roles of managed files and fails
+        when something is left for a person. C(accept) updates the baseline.
+        C(reject) quarantines added files nobody owns.
+      - Writes an Elastic case per host. Sets C(aide_result).
+    options:
+      aide_mode:
+        type: str
+        default: restore
+        choices: [restore, accept, reject]
+        description: The node of the workflow.
+      aide_event:
+        type: dict
+        default: {}
+        description: The event from Kafka, for the report.
+      aide_managed:
+        type: list
+        elements: dict
+        default: []
+        description: Files Ansible manages, C([{path, role, tasks_from}]).
+      aide_quarantine_dir:
+        type: path
+        default: /var/lib/aide-quarantine
+        description: Where reject moves files.
+  simulate:
+    short_description: Change files like an attacker would, on a test server
+    options:
+      aide_simulate:
+        type: str
+        default: trojan
+        choices: [trojan, dropper, protected, all]
+        description: What to change.

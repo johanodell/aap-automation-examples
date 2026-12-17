@@ -1,0 +1,28 @@
+---
+# Change files the way an attacker or a careless admin would, then run the AIDE check
+# at once instead of waiting for the timer.
+#   trojan     /usr/bin/whoami replaced (package file -> reinstalled automatically)
+#   dropper    /usr/local/bin/kworker-update and a service that runs it (nobody owns
+#              them -> approval: accept or quarantine)
+#   protected  /srv/protected/index.html defaced (in aide_managed -> written again)
+- name: Simulate - check the input
+  ansible.builtin.assert:
+    that: aide_simulate in __aide_simulations or aide_simulate == 'all'
+    fail_msg: "aide_simulate: {{ __aide_simulations.keys() | list + ['all'] }}"
+    quiet: true
+
+- name: Simulate - change the files
+  # shell: the changes are shell snippets with redirections
+  ansible.builtin.shell: "{{ __aide_change }}"  # noqa: command-instead-of-shell
+  vars:
+    __aide_change: "{{ __aide_simulations.values() | join('\n') if aide_simulate == 'all' else __aide_simulations[aide_simulate] }}"
+  changed_when: true
+
+- name: Simulate - run the AIDE check now
+  ansible.builtin.systemd_service:
+    name: aide-check.service
+    state: started
+
+- name: Simulate - done
+  ansible.builtin.debug:
+    msg: "Changed {{ aide_simulate }} on {{ inventory_hostname }}; the AIDE check ran - the event is on its way through Kafka"

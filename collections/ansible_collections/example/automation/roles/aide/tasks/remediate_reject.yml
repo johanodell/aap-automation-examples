@@ -1,0 +1,45 @@
+---
+- name: Reject - find the added files nobody approved
+  ansible.builtin.set_fact:
+    __aide_added: >-
+      {{ __aide_before | selectattr('verdict', 'eq', 'review') | selectattr('change', 'eq', 'added')
+         | selectattr('ftype', 'in', ['f', 'l']) | map(attribute='path') | list }}
+    __aide_stamp: "{{ now(utc=true, fmt='%Y%m%d-%H%M%S') }}"
+
+- name: Reject - stop and disable added systemd units
+  ansible.builtin.systemd_service:
+    name: "{{ item | basename }}"
+    state: stopped
+    enabled: false
+  loop: "{{ __aide_added | select('match', '^/etc/systemd/system/[^/]+\\.(service|timer|socket|path)$') | list }}"
+  failed_when: false
+
+- name: Reject - move the added files to quarantine
+  ansible.builtin.shell: |
+    set -e
+    q="{{ aide_quarantine_dir }}/{{ __aide_stamp }}"
+    install -d -m 0700 "$q"
+    for f in {{ __aide_added | map('quote') | join(' ') }}; do
+      # disabling a unit already removed its .wants symlink
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      install -d -m 0700 "$q$(dirname "$f")"
+      mv "$f" "$q$f"
+      chmod 000 "$q$f" 2>/dev/null || true
+      echo "$f"
+    done
+  register: __aide_quarantined
+  changed_when: __aide_quarantined.stdout_lines | length > 0
+  when: __aide_added | length > 0
+
+- name: Reject - reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __aide_added | select('match', '^/etc/systemd/') | list | length > 0
+
+- name: Reject - check again
+  ansible.builtin.script:
+    cmd: aide_report.py
+    executable: /usr/bin/python3
+  register: __aide_recheck
+  changed_when: false
+  check_mode: false

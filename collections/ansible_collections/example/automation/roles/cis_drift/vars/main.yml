@@ -1,0 +1,23 @@
+---
+__cis_drift_audit_rules_file: /etc/audit/rules.d/50-cis-drift.rules
+__cis_drift_rsyslog_file: /etc/rsyslog.d/40-cis-drift-kafka.conf
+__cis_drift_syslog_plugin: /etc/audit/plugins.d/syslog.conf
+__cis_drift_ds: /usr/share/xml/scap/ssg/content/ssg-rhel{{ ansible_facts['distribution_major_version'] }}-ds.xml
+__cis_drift_profile_id: xccdf_org.ssgproject.content_profile_{{ cis_drift_profile }}
+__cis_drift_rule_prefix: xccdf_org.ssgproject.content_rule_
+# oscap output -> "rule result" lines
+__cis_drift_oscap_results: awk '/^Rule/{r=$2; sub("{{ __cis_drift_rule_prefix }}", "", r)} /^Result/{print r, $2}'
+__cis_drift_my_events: >-
+  {{ cis_drift_events | selectattr('host', 'defined') | selectattr('host', 'match', inventory_hostname ~ '([.]|$)') | list }}
+__cis_drift_areas_now: >-
+  {{ __cis_drift_my_events | map(attribute='group') | unique | sort | list if __cis_drift_my_events
+     else cis_drift_check_areas }}
+__cis_drift_simulations:
+  ssh: >-
+    sed -i -e '/^PermitRootLogin/d' -e '/^MaxAuthTries/d' /etc/ssh/sshd_config &&
+    printf 'PermitRootLogin yes\nMaxAuthTries 10\n' >> /etc/ssh/sshd_config
+  sysctl: >-
+    echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-simulated-drift.conf &&
+    sysctl -q -w net.ipv4.ip_forward=1
+  sudo: >-
+    echo 'Defaults !use_pty' > /etc/sudoers.d/90-simulated-drift && chmod 0440 /etc/sudoers.d/90-simulated-drift

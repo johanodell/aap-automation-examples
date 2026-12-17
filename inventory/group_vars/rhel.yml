@@ -2,3 +2,11 @@
 # RHEL hosts over SSH with an automation account that can become root.
 ansible_become: true
 ansible_become_method: ansible.builtin.sudo
+
+# AIDE: example application content that Ansible manages (rhel_protected_content.yml).
+# A change by hand is put back by running the role again, without an approval.
+aide_extra_selection:
+  - /srv/protected CONTENT
+aide_managed:
+  - path: /srv/protected/index.html
+    role: example.automation.protected_content

@@ -1,0 +1,8 @@
+---
+- name: Platform - RHEL 9 or later
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] | int >= 9
+    fail_msg: CIS drift needs RHEL 9 or later (gather facts in the play)
+    quiet: true

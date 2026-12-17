@@ -1,0 +1,12 @@
+---
+# omkafka settings for every action: mutual TLS, and keep the events while Kafka cannot
+# be reached (also across rsyslog restarts)
+__rsyslog_kafka_client_params: |-
+  broker=["{{ rsyslog_kafka_client_bootstrap }}"]
+  confParam=["security.protocol=ssl",
+             "ssl.ca.location={{ rsyslog_kafka_client_ca_file }}",
+             "ssl.certificate.location={{ rsyslog_kafka_client_cert_file }}",
+             "ssl.key.location={{ rsyslog_kafka_client_key_file }}"]
+  resubmitOnFailure="on" keepFailedMessages="on"
+  queue.type="LinkedList" queue.maxDiskSpace="100m" queue.saveOnShutdown="on"
+  action.resumeRetryCount="-1"

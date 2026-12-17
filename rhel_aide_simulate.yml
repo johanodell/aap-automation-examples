@@ -1,0 +1,16 @@
+---
+# Change files on a TEST server like an attacker would and run the AIDE check at once.
+#
+# Survey:      vm_name, aide_simulate (trojan | dropper | protected | all)
+# Credentials: Machine (become)
+- name: AIDE - simulate unwanted file changes
+  hosts: "{{ vm_name }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Simulate
+      ansible.builtin.include_role:
+        name: example.automation.aide
+        tasks_from: simulate
+      vars:
+        aide_simulate: "{{ aide_change | default('trojan') }}"

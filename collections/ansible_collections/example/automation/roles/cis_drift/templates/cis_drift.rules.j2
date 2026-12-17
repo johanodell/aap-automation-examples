@@ -1,0 +1,5 @@
+## {{ ansible_managed }}
+## CIS drift watches: one key per area, writes and attribute changes
+{% for r in __cis_drift_watched.results if r.stat.exists %}
+-w {{ r.item.1 }} -p wa -k cis_{{ r.item.0.key }}
+{% endfor %}

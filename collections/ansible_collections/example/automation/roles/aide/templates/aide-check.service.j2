@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=AIDE file integrity check, new differences to Kafka
+
+[Service]
+Type=oneshot
+ExecStart={{ __aide_report_script }} --event
+Nice=19
+IOSchedulingClass=idle

@@ -1,0 +1,28 @@
+---
+- name: Restore - decide what to put back
+  ansible.builtin.set_fact:
+    __aide_redeploy: "{{ __aide_before | selectattr('verdict', 'eq', 'managed') | map(attribute='path') | list }}"
+    __aide_reinstall: "{{ __aide_before | selectattr('verdict', 'eq', 'restore') | map(attribute='package') | unique | sort | list }}"
+
+- name: Restore - reinstall the packages
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-y', 'reinstall'] + __aide_reinstall }}"
+  when: __aide_reinstall | length > 0
+  changed_when: true
+
+- name: Restore - run the roles that write the managed files again
+  ansible.builtin.include_role:
+    name: "{{ __aide_writer.role }}"
+    tasks_from: "{{ __aide_writer.tasks_from | default('main') }}"
+  loop: "{{ aide_managed | selectattr('path', 'in', __aide_redeploy) | unique(attribute='role') | list }}"
+  loop_control:
+    loop_var: __aide_writer
+    label: "{{ __aide_writer.role }}"
+
+- name: Restore - check again
+  ansible.builtin.script:
+    cmd: "aide_report.py{{ ' --deployed ' ~ (__aide_redeploy | map('quote') | join(' ')) if __aide_redeploy else '' }}"
+    executable: /usr/bin/python3
+  register: __aide_recheck
+  changed_when: false
+  when: __aide_reinstall | length > 0 or __aide_redeploy | length > 0

@@ -1,0 +1,19 @@
+---
+# Act on the differences AIDE found - the nodes of the workflow
+# "RHEL - AIDE file integrity": restore (fails when a person must decide), then
+# approve = accept, deny = reject.
+#
+# Extra vars:  vm_name, aide_mode (restore | accept | reject), aide_event (from EDA)
+# Credentials: Machine (become); optional Elastic Kibana
+- name: AIDE file integrity - act on the differences
+  hosts: "{{ vm_name }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Act on the differences
+      ansible.builtin.include_role:
+        name: example.automation.aide
+        tasks_from: remediate
+      vars:
+        aide_mode: "{{ aide_action | default('restore') }}"
+        aide_event: "{{ aide_event_body | default({}) }}"

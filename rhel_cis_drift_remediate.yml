@@ -1,0 +1,23 @@
+---
+# Check and repair the CIS rules of the areas that changed, with OpenSCAP and the CIS
+# profile of scap-security-guide. Started by Event-Driven Ansible (rulebook
+# rhel_cis_drift.yml) with drift_events, or by hand with cis_area.
+#
+# Survey / extra vars: vm_name, cis_area (ssh | sudo | sysctl | accounts | audit | all),
+#                      cis_drift_mode (remediate | check), drift_events (from EDA)
+# Credentials:         Machine (become); optional Elastic Kibana
+- name: CIS drift - check and repair
+  hosts: "{{ vm_name }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Check and repair
+      ansible.builtin.include_role:
+        name: example.automation.cis_drift
+        tasks_from: remediate
+      vars:
+        cis_drift_mode: "{{ cis_mode | default('remediate') }}"
+        cis_drift_events: "{{ drift_events | default([]) }}"
+        cis_drift_check_areas: >-
+          {{ ['ssh', 'sudo', 'sysctl', 'accounts', 'audit'] if cis_area | default('') == 'all'
+             else ([cis_area] if cis_area | default('') else []) }}

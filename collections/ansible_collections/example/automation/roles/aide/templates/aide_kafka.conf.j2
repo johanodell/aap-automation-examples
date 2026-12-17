@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# aide-report --event logs one JSON line (ident aide-check) when AIDE finds new
+# differences; it goes to Kafka and nowhere else.
+template(name="aide_json" type="string"
+         string="{\"host\":\"%hostname%\",\"time\":\"%timereported:::date-rfc3339%\",\"source\":\"aide\",\"report\":%msg%}")
+
+if ($programname == "aide-check") then {
+  action(type="omkafka" name="aide_kafka"
+         topic="{{ aide_topic }}" template="aide_json"
+         failedMsgFile="/var/lib/rsyslog/aide_kafka.failed"
+         queue.filename="aide_kafka"
+         {{ rsyslog_kafka_client_action_params | indent(9) }})
+  stop
+}

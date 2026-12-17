@@ -1,0 +1,138 @@
+---
+# Act on the differences AIDE found on one host. Three modes, the nodes of the
+# workflow "RHEL - AIDE file integrity":
+#   restore  aide --check and a verdict per difference (files/aide_report.py):
+#              restore  a package file that no longer matches its package -> dnf reinstall
+#              update   a package file that matches its package (an update) -> accepted
+#              managed  in aide_managed -> the role that writes it runs again
+#              review   nobody owns it, or a package's config file -> a person decides
+#            Nothing to review: new baseline, the workflow ends. Something to review:
+#            the job FAILS on purpose, which takes the workflow to the approval.
+#   accept   (approved) the remaining differences become the new baseline
+#   reject   (denied) added files nobody owns go to quarantine (systemd units stopped
+#            and disabled first); changed files nobody owns are listed for a manual
+#            restore. The baseline stays.
+- name: Remediate - the baseline exists
+  ansible.builtin.stat:
+    path: "{{ __aide_db }}"
+  register: __aide_baseline
+  failed_when: not __aide_baseline.stat.exists
+
+# only restore puts managed files back; after that a person has decided
+- name: Remediate - find the differences (aide --check, verdict per file)
+  ansible.builtin.script:
+    cmd: "aide_report.py{{ ' --managed ' ~ __aide_managed_paths if aide_mode == 'restore' and aide_managed else '' }}"
+    executable: /usr/bin/python3
+  register: __aide_check
+  changed_when: false
+  check_mode: false
+
+- name: Remediate - remember the differences
+  ansible.builtin.set_fact:
+    __aide_before: "{{ (__aide_check.stdout | from_json).entries }}"
+
+- name: Remediate - restore
+  when: aide_mode == 'restore'
+  ansible.builtin.include_tasks: remediate_restore.yml
+
+- name: Remediate - reject
+  when: aide_mode == 'reject'
+  ansible.builtin.include_tasks: remediate_reject.yml
+
+- name: Remediate - what is left
+  ansible.builtin.set_fact:
+    __aide_after: "{{ (__aide_recheck.stdout | from_json).entries if __aide_recheck.stdout | default('') else __aide_before }}"
+
+- name: Remediate - left for a person
+  ansible.builtin.set_fact:
+    __aide_pending: "{{ __aide_after | selectattr('verdict', 'ne', 'update') | list }}"
+
+# restore: only package updates left (or nothing) -> new baseline; accept: always
+- name: Remediate - new baseline (aide --update)
+  ansible.builtin.shell: |
+    set -e
+    aide --update >/dev/null || [ $? -le 7 ]
+    mv -f {{ __aide_db_new }} {{ __aide_db }}
+    rm -f /var/lib/aide/last-reported
+  async: 1800
+  poll: 15
+  register: __aide_updated
+  changed_when: true
+  when:
+    - __aide_after | length > 0
+    - (aide_mode == 'restore' and __aide_pending | length == 0) or aide_mode == 'accept'
+
+# The server does not report the same differences twice. Once they are repaired the
+# last report is forgotten, or the same change made again would stay silent.
+- name: Remediate - forget the last report, everything is repaired
+  ansible.builtin.file:
+    path: /var/lib/aide/last-reported
+    state: absent
+  when:
+    - aide_mode == 'restore'
+    - __aide_after | length == 0
+
+# reject: what stays (changed files nobody owns) is not reported again
+- name: Remediate - remember what is left as reported
+  ansible.builtin.script:
+    cmd: aide_report.py --remember
+    executable: /usr/bin/python3
+  changed_when: false
+  when: aide_mode == 'reject'
+
+- name: Remediate - the result
+  ansible.builtin.set_fact:
+    aide_result:
+      host: "{{ inventory_hostname }}"
+      before: "{{ __aide_before }}"
+      after: "{{ [] if __aide_updated is changed else __aide_after }}"
+      pending: "{{ [] if __aide_updated is changed else __aide_pending }}"
+      reinstalled: "{{ __aide_reinstall | default([]) }}"
+      redeployed: "{{ __aide_redeploy | default([]) }}"
+      quarantined: "{{ __aide_quarantined.stdout_lines | default([]) }}"
+      accepted: "{{ __aide_updated is changed }}"
+
+- name: Remediate - build the report
+  ansible.builtin.set_fact:
+    __aide_report: "{{ lookup('ansible.builtin.template', 'report.md.j2') }}"
+
+- name: Remediate - report
+  ansible.builtin.debug:
+    msg: "{{ __aide_report.split('\n') }}"
+
+- name: Remediate - write the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ inventory_hostname }}/aide"
+    elastic_case_title: "{{ inventory_hostname }}: files changed (AIDE)"
+    elastic_case_description: >-
+      AIDE found files on `{{ inventory_hostname }}` that differ from its baseline (binaries, boot,
+      services, scheduled jobs, SSH keys, managed content). Event-Driven Ansible got the event from
+      Kafka and started the workflow "RHEL - AIDE file integrity": package files are reinstalled,
+      files Ansible manages are written again, updates are accepted, everything else waits for a
+      decision in AAP.
+    elastic_case_tags: [rhel, aide, file-integrity, ansible, "host:{{ inventory_hostname }}"]
+    elastic_case_severity: high
+    elastic_case_create: "{{ 'always' if aide_result.before else 'never' }}"
+    elastic_case_alerts: []
+    elastic_case_comment: "{{ __aide_report }}"
+    elastic_case_status: "{{ 'in-progress' if aide_result.pending else ('closed' if aide_result.before else '') }}"
+
+- name: Remediate - publish the result
+  ansible.builtin.set_stats:
+    data:
+      aide: >-
+        {{ {inventory_hostname: {'pending': aide_result.pending | map(attribute='path') | list,
+            'reinstalled': aide_result.reinstalled, 'redeployed': aide_result.redeployed,
+            'quarantined': aide_result.quarantined}} }}
+
+# restore: fail on purpose so the workflow goes on to the approval
+- name: Remediate - a person has to decide
+  ansible.builtin.fail:
+    msg: >-
+      {{ aide_result.pending | length }} difference(s) need a decision:
+      {{ aide_result.pending | map(attribute='path') | join(', ') }}
+  when:
+    - aide_mode == 'restore'
+    - aide_result.pending | length > 0

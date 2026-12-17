@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+# Audit records come from the audisp syslog plugin. File changes (SYSCALL
+# records) with a cis_ key that a person made go to Kafka - not the rule
+# loads (CONFIG_CHANGE) at boot or when auditd restarts. No audit record
+# goes on to the other rules.
+template(name="cis_drift_json" type="list" option.jsonf="on") {
+  property(outname="host" name="hostname" format="jsonf")
+  property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")
+  property(outname="group" name="$.group" format="jsonf")
+  property(outname="audit" name="msg" format="jsonf")
+}
+
+if ($programname == "audisp-syslog") then {
+  if ($msg contains 'type=SYSCALL msg=audit' and $msg contains 'key="cis_')
+      {%- for uid in __cis_drift_ignore_uids %}
+      and not ($msg contains ' auid={{ uid }} ')
+      {%- endfor %} then {
+    set $.group = re_extract($msg, 'key="cis_([a-z]+)"', 0, 1, "unknown");
+    action(type="omkafka" name="cis_drift_kafka"
+           topic="{{ cis_drift_topic }}" template="cis_drift_json"
+           failedMsgFile="/var/lib/rsyslog/cis_drift_kafka.failed"
+           queue.filename="cis_drift_kafka"
+           {{ rsyslog_kafka_client_action_params | indent(11) }})
+  }
+  stop
+}

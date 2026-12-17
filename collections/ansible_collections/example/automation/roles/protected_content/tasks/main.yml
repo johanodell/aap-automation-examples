@@ -1,0 +1,26 @@
+---
+# Example of content Ansible manages: the role aide watches the folder and, when a
+# person changes the page, runs this role again (aide_managed). Owner, mode and
+# SELinux context are set on purpose: what the tasks do not set, they cannot restore.
+- name: Create the folder
+  ansible.builtin.file:
+    path: "{{ protected_content_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the web page
+  ansible.builtin.copy:
+    dest: "{{ protected_content_dir }}/index.html"
+    owner: root
+    group: root
+    mode: "0644"
+    seuser: _default
+    serole: _default
+    setype: _default
+    selevel: _default
+    content: |
+      <!-- Ansible managed: do not edit here, open a pull request in Git -->
+      <h1>{{ inventory_hostname }}</h1>
+      <p>Protected content - AIDE watches this folder.</p>

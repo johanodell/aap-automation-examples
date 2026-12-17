@@ -1,0 +1,49 @@
+---
+# Kafka client for rsyslog (omkafka): the cluster CA, the client certificate and the
+# module, loaded once for every file in /etc/rsyslog.d that sends to Kafka.
+# Sets rsyslog_kafka_client_action_params for the omkafka actions of other roles.
+- name: Check that the Kafka credential is attached
+  ansible.builtin.assert:
+    that:
+      - rsyslog_kafka_client_bootstrap | length > 0
+      - rsyslog_kafka_client_ca_cert | length > 0
+      - rsyslog_kafka_client_cert | length > 0
+      - rsyslog_kafka_client_key | length > 0
+    fail_msg: Attach the Kafka client credential to the job template
+    quiet: true
+
+- name: Install the rsyslog Kafka output
+  ansible.builtin.dnf:
+    name: rsyslog-kafka
+    state: present
+
+- name: Write the cluster CA and the client certificate
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {content: "{{ rsyslog_kafka_client_ca_cert }}", dest: "{{ rsyslog_kafka_client_ca_file }}", mode: "0644"}
+    - {content: "{{ rsyslog_kafka_client_cert }}", dest: "{{ rsyslog_kafka_client_cert_file }}", mode: "0644"}
+    - {content: "{{ rsyslog_kafka_client_key }}", dest: "{{ rsyslog_kafka_client_key_file }}", mode: "0600"}
+  loop_control:
+    label: "{{ item.dest }}"
+  no_log: true
+  notify: Restart rsyslog
+
+- name: Load omkafka once
+  ansible.builtin.copy:
+    dest: "{{ rsyslog_kafka_client_module_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # {{ ansible_managed }}
+      module(load="omkafka")
+  notify: Restart rsyslog
+
+- name: Publish the omkafka settings for the other roles
+  ansible.builtin.set_fact:
+    rsyslog_kafka_client_action_params: "{{ __rsyslog_kafka_client_params }}"

@@ -1,0 +1,18 @@
+---
+# Watch the CIS-controlled files on RHEL and report changes to Kafka, where
+# Event-Driven Ansible starts the repair for that host and area only - instead of a
+# full compliance run against every server every day. Check mode shows what changes.
+#
+# Survey:      vm_name, cis_watch_state (apply | remove)
+# Credentials: Machine (become), Kafka client (mTLS)
+- name: CIS drift watch
+  hosts: "{{ vm_name }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Set up the watch
+      ansible.builtin.include_role:
+        name: example.automation.cis_drift
+        tasks_from: watch
+      vars:
+        cis_drift_watch_state: "{{ cis_watch_state | default('apply') }}"

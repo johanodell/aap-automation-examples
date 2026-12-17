@@ -1,0 +1,31 @@
+**AIDE on {{ inventory_hostname }} - {{ aide_mode }}**
+
+{% if aide_event %}
+Event from Kafka at {{ aide_event.time | default('?') }}: {{ aide_event.report | default({}) | to_json }}
+
+{% endif %}
+| File | Change | Package | Verdict | Now |
+|---|---|---|---|---|
+{% for e in aide_result.before %}
+{% set left = aide_result.after | selectattr('path', 'eq', e.path) | list %}
+{% set now_state =
+     'quarantined' if e.path in aide_result.quarantined
+     else 'reinstalled' if (e.package and e.package in aide_result.reinstalled and not left)
+     else 'restored by Ansible' if (e.path in aide_result.redeployed
+                                     and e.path not in (__aide_after | map(attribute='path') | list))
+     else 'accepted into the baseline' if aide_result.accepted
+     else 'still different' if left
+     else 'ok' %}
+| `{{ e.path }}` | {{ e.change }} | {{ e.package or '-' }} | {{ e.verdict }} | {{ now_state }} |
+{% else %}
+| - | no differences | | | |
+{% endfor %}
+
+{% if aide_result.pending %}
+**{{ aide_result.pending | length }} difference(s) need a decision**: approve in AAP to accept
+them into the AIDE baseline, deny to quarantine the added files.
+{% elif aide_mode == 'reject' %}
+Changed files that no package owns cannot be put back automatically - restore them from backup.
+{% else %}
+Nothing left to decide.
+{% endif %}

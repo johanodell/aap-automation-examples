@@ -1,0 +1,63 @@
+---
+# What is watched and which CIS rules repair it. Each area: the files and directories
+# auditd watches (key cis_<area>, writes and attribute changes) and a regex for the
+# rules of the CIS profile in scap-security-guide that belong to it. Paths that do not
+# exist on a host are skipped.
+cis_drift_areas:
+  ssh:
+    paths: [/etc/ssh/sshd_config, /etc/ssh/sshd_config.d]
+    rules: '^(sshd_|file_(owner|groupowner|permissions)_sshd)'
+  sudo:
+    paths: [/etc/sudoers, /etc/sudoers.d]
+    rules: '^sudo_'
+  sysctl:
+    paths: [/etc/sysctl.conf, /etc/sysctl.d]
+    rules: '^sysctl_'
+  accounts:
+    paths:
+      - /etc/login.defs
+      - /etc/security/pwquality.conf
+      - /etc/security/pwquality.conf.d
+      - /etc/security/faillock.conf
+      - /etc/security/pwhistory.conf
+      - /etc/pam.d
+    rules: '^(accounts?_passwords?_pam|accounts_password_pam|accounts_(maximum_age|password_warn_age|umask_etc)_login_defs)'
+  audit:
+    # tampering with auditing itself; the repair also puts the watches back
+    paths: [/etc/audit/rules.d, /etc/audit/auditd.conf, /etc/audit/plugins.d]
+    rules: '^(audit_rules_|auditd_)'
+
+# Profile in /usr/share/xml/scap/ssg/content/ssg-rhel<major>-ds.xml
+cis_drift_profile: cis_server_l1
+
+# CIS rules that are never applied automatically - review this list for your site:
+#   sudo_remove_nopasswd       the automation account uses NOPASSWD sudo
+#   *_existing                 password ageing on existing accounts (the automation
+#                              account would get an expiring password)
+#   sshd_limit_user_access     needs a site-specific AllowUsers/AllowGroups
+#   configure_crypto_policy    CIS wants DEFAULT; a PQC policy (DEFAULT:PQ) is kept
+cis_drift_skip_rules:
+  - sudo_remove_nopasswd
+  - accounts_password_set_max_life_existing
+  - accounts_password_set_warn_age_existing
+  - accounts_set_post_pw_existing
+  - sshd_limit_user_access
+  - configure_crypto_policy
+
+# Changes by these login users are not reported (auid in the audit record): the
+# automation's own repairs would otherwise trigger the next repair.
+cis_drift_ignore_users: "{{ [ansible_user] if ansible_user is defined else [] }}"
+
+cis_drift_topic: rhel-cis-drift
+
+# watch: apply | remove
+cis_drift_watch_state: apply
+
+# remediate: remediate | check; the areas to check, or the events from Kafka
+cis_drift_mode: remediate
+cis_drift_check_areas: []
+cis_drift_events: []
+cis_drift_backup_dir: /var/lib/cis-drift
+
+# simulate: ssh | sysctl | sudo
+cis_drift_simulate: ssh

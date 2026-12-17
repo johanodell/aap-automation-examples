@@ -1,0 +1,38 @@
+---
+argument_specs:
+  main:
+    short_description: Let rsyslog send to Kafka with mutual TLS
+    description:
+      - Installs rsyslog-kafka, writes the cluster CA and the client certificate, loads omkafka.
+      - Sets C(rsyslog_kafka_client_action_params), the broker, TLS and queue settings for an
+        omkafka action. Events are kept while Kafka cannot be reached.
+    options:
+      rsyslog_kafka_client_bootstrap:
+        type: str
+        description: Bootstrap host:port. Defaults to C(kafka_bootstrap) from the credential.
+      rsyslog_kafka_client_ca_cert:
+        type: str
+        description: Cluster CA (PEM). Defaults to C(kafka_ca_cert).
+      rsyslog_kafka_client_cert:
+        type: str
+        description: Client certificate (PEM). Defaults to C(kafka_client_cert).
+      rsyslog_kafka_client_key:
+        type: str
+        no_log: true
+        description: Client key (PEM). Defaults to C(kafka_client_key).
+      rsyslog_kafka_client_ca_file:
+        type: path
+        default: /etc/pki/rsyslog/kafka-ca.crt
+        description: Where the CA is written.
+      rsyslog_kafka_client_cert_file:
+        type: path
+        default: /etc/pki/rsyslog/kafka-client.crt
+        description: Where the certificate is written.
+      rsyslog_kafka_client_key_file:
+        type: path
+        default: /etc/pki/rsyslog/kafka-client.key
+        description: Where the key is written.
+      rsyslog_kafka_client_module_file:
+        type: path
+        default: /etc/rsyslog.d/39-omkafka.conf
+        description: rsyslog file that loads omkafka.

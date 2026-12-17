@@ -1,0 +1,51 @@
+---
+# Event-Driven Ansible: AIDE file integrity on RHEL, from Kafka.
+#
+# The playbook rhel_aide_watch.yml runs AIDE on a timer on every RHEL server; new differences go
+# to the Kafka topic rhel-file-integrity:
+#   {"host": "rhel-app01", "time": "...", "source": "aide",
+#    "report": {"added": 1, "removed": 0, "changed": 1, "restore": 1, "update": 0, "review": 1, "paths": [...]}}
+# This rulebook starts the workflow "RHEL - AIDE file integrity" for that host:
+# package files are reinstalled, package updates accepted, the rest waits for an
+# approval (accept into the baseline, or quarantine).
+#
+# Variables come from the Kafka EDA credential (as rhel_cis_drift.yml).
+- name: RHEL file integrity from Kafka
+  hosts: all
+  sources:
+    - name: file_integrity
+      ansible.eda.kafka:
+        host: "{{ kafka_host }}"
+        port: "{{ kafka_port | default(9093) }}"
+        topic: rhel-file-integrity
+        group_id: eda-file-integrity
+        offset: latest
+        security_protocol: SASL_SSL
+        sasl_mechanism: SCRAM-SHA-512
+        sasl_plain_username: "{{ kafka_username }}"
+        sasl_plain_password: "{{ kafka_password }}"
+        cafile: "{{ eda.filename.kafka_ca }}"
+
+  rules:
+    # one workflow per host at a time: a workflow may wait for its approval, and the
+    # timer reports the same differences only once anyway
+    - name: AIDE found new differences - file integrity workflow
+      condition: event.body.source == "aide" and event.body.host is defined
+      throttle:
+        once_within: 5 minutes
+        group_by_attributes:
+          - event.body.host
+      action:
+        run_workflow_template:
+          name: RHEL - AIDE file integrity
+          organization: Default
+          job_args:
+            extra_vars:
+              vm_name: "{{ event.body.host.split('.')[0] }}"
+              aide_event_body: "{{ event.body }}"
+
+    - name: Anything else - just log it
+      condition: event.body is defined
+      action:
+        debug:
+          msg: "Unhandled event: {{ event.body }}"
