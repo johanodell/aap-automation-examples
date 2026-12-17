@@ -18,7 +18,14 @@
         name: "{{ windows_disk_vm_name }}"
         namespace: "{{ windows_disk_vm_namespace }}"
       register: __windows_disk_vm
-      failed_when: __windows_disk_vm.resources | length != 1
+
+    - name: OpenShift Virtualization - the VM exists
+      ansible.builtin.assert:
+        that: __windows_disk_vm.resources | length == 1
+        fail_msg: >-
+          No VirtualMachine {{ windows_disk_vm_name }} in namespace {{ windows_disk_vm_namespace }}
+          (set windows_disk_vm_namespace, or windows_disk_vm_name when the VM has another name)
+        quiet: true
 
     - name: OpenShift Virtualization - read the PVCs in the namespace
       kubernetes.core.k8s_info:
