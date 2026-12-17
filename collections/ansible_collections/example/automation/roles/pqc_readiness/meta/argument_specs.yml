@@ -1,0 +1,46 @@
+---
+# DEMO ONLY: this role is built on the unsupported community demo collection
+# pqc.ansible (https://github.com/ansible-tmm/pqc.ansible). No certified collection is used.
+argument_specs:
+  linux:
+    short_description: "DEMO ONLY - read-only crypto posture of a RHEL host (unsupported pqc.ansible)"
+    description:
+      - Built on the unsupported community demo collection pqc.ansible; no certified collection is used.
+      - Sets C(pqc_readiness_host) and writes a CycloneDX CBOM on the controller.
+    options:
+      pqc_readiness_report_dir: {type: str, default: /tmp/pqc-reports, description: "Report directory on the controller."}
+      pqc_readiness_host_groups: {type: dict, default: {}, description: "Extra profile scope per host."}
+  windows:
+    short_description: "DEMO ONLY - read-only crypto posture of a Windows host (unsupported pqc.ansible)"
+    description:
+      - Built on the unsupported community demo collection pqc.ansible; no certified collection is used.
+      - Sets C(pqc_readiness_host).
+    options: {}
+  report:
+    short_description: "DEMO ONLY - PQC readiness fleet report on the controller (unsupported pqc.ansible)"
+    description:
+      - Built on the unsupported community demo collection pqc.ansible; no certified collection is used.
+      - Run on localhost after linux and windows. Sets C(pqc_readiness_report).
+    options:
+      pqc_readiness_report_dir: {type: str, default: /tmp/pqc-reports, description: "Report directory on the controller."}
+      pqc_readiness_profiles:
+        type: list
+        elements: str
+        description: Compliance profiles to judge the Linux hosts against.
+      pqc_readiness_as_of: {type: str, default: "", description: "Date the profiles are judged at (YYYY-MM-DD), empty is today."}
+  remediate_rhel:
+    short_description: "DEMO ONLY - post-quantum key exchange on RHEL 9 via the crypto-policy (unsupported pqc.ansible)"
+    description:
+      - Built on the unsupported community demo collection pqc.ansible; no certified collection is used.
+      - Sets C(pqc_readiness_fix).
+    options:
+      pqc_readiness_mode: {type: str, default: dry_run, choices: [dry_run, apply, revert], description: "What to do."}
+      pqc_readiness_update_crypto_policies: {type: bool, default: true, description: "Update the crypto-policies packages first."}
+      pqc_readiness_saved_policy_file:
+        type: str
+        default: /var/lib/pqc-readiness/crypto-policy.before
+        description: Where the policy before the first apply is kept.
+  remediate_report:
+    short_description: "DEMO ONLY - summary of remediate_rhel on the controller"
+    options:
+      pqc_readiness_mode: {type: str, default: dry_run, choices: [dry_run, apply, revert], description: "The mode that ran."}

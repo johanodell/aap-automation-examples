@@ -1,0 +1,18 @@
+---
+# DEMO ONLY: built on the unsupported community demo collection pqc.ansible
+# (https://github.com/ansible-tmm/pqc.ansible). No certified collection is used; run it
+# in its own execution environment (execution-environments/pqc) and on test hosts first.
+
+# Where the controller writes the CBOMs, profile verdicts and the web page
+pqc_readiness_report_dir: /tmp/pqc-reports
+# Compliance profiles of pqc.ansible.qualify_profile, judged at pqc_readiness_as_of
+pqc_readiness_profiles: [nist-ir-8547, nist-ir-8547-high-impact, cnsa-2.0, bsi-tr-02102-1, eu-pqc-high-risk, pci-dss-12.3.3]
+pqc_readiness_as_of: ""          # YYYY-MM-DD, empty = today
+# extra profile scope per host, e.g. {app01.example.com: [pci]}: the stricter profiles
+# only apply to hosts in groups such as pci, finance, hva
+pqc_readiness_host_groups: {}
+
+# remediate_rhel: dry_run (read-only) | apply | revert (to the policy before the first apply)
+pqc_readiness_mode: dry_run
+pqc_readiness_update_crypto_policies: true
+pqc_readiness_saved_policy_file: /var/lib/pqc-readiness/crypto-policy.before

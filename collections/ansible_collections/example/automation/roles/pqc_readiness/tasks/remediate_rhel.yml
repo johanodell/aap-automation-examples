@@ -1,0 +1,149 @@
+---
+# DEMO ONLY - uses pqc.ansible.remediate_crypto_policy from the unsupported community
+# demo collection pqc.ansible, not certified content. Try it on test hosts.
+#
+# Post-quantum key exchange on RHEL 9 via the system crypto-policy: RHEL 9.7+ ships PQ
+# as an opt-in policy module that adds hybrid ML-KEM (mlkem768x25519) to OpenSSH,
+# OpenSSL/TLS and GnuTLS while every classical algorithm stays. The active policy
+# gets ":PQ" (DEFAULT -> DEFAULT:PQ). Sets pqc_readiness_fix.
+#   dry_run  read-only: what would change
+#   apply    newest crypto-policies, set the policy, restart sshd, verify ML-KEM
+#   revert   back to the policy saved before the first apply
+- name: RHEL - check the input
+  ansible.builtin.assert:
+    that:
+      - pqc_readiness_mode in ['dry_run', 'apply', 'revert']
+      - ansible_facts['os_family'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] == '9'
+    fail_msg: "pqc_readiness_mode must be dry_run, apply or revert, on RHEL 9 ({{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }})"
+    quiet: true
+
+- name: RHEL - policy before
+  ansible.builtin.command: update-crypto-policies --show
+  register: __pqc_readiness_policy_before
+  changed_when: false
+
+# the PQ module only exists in recent crypto-policies, so the newest is the point here
+- name: RHEL - newest crypto-policies
+  ansible.builtin.dnf:  # noqa: package-latest
+    name: [crypto-policies, crypto-policies-scripts]
+    state: latest
+  check_mode: "{{ pqc_readiness_mode != 'apply' }}"
+  register: __pqc_readiness_cp_update
+  when:
+    - pqc_readiness_mode in ['dry_run', 'apply']
+    - pqc_readiness_update_crypto_policies | bool
+
+- name: RHEL - remember the policy before the first change
+  when: pqc_readiness_mode == 'apply'
+  block:
+    - name: RHEL - state directory
+      ansible.builtin.file:
+        path: "{{ pqc_readiness_saved_policy_file | dirname }}"
+        state: directory
+        mode: "0700"
+
+    - name: RHEL - save the current policy (kept from the first apply)
+      ansible.builtin.copy:
+        content: "{{ __pqc_readiness_policy_before.stdout | trim }}\n"
+        dest: "{{ pqc_readiness_saved_policy_file }}"
+        mode: "0600"
+        force: false
+
+- name: RHEL - crypto-policy (pqc.ansible.remediate_crypto_policy)
+  ansible.builtin.include_role:
+    name: pqc.ansible.remediate_crypto_policy
+  vars:
+    remediate_crypto_dry_run: "{{ pqc_readiness_mode == 'dry_run' }}"
+    remediate_crypto_restart_services: [sshd]
+  when: pqc_readiness_mode in ['dry_run', 'apply']
+
+- name: RHEL - revert to the saved policy
+  when: pqc_readiness_mode == 'revert'
+  block:
+    - name: RHEL - read the saved policy
+      ansible.builtin.slurp:
+        src: "{{ pqc_readiness_saved_policy_file }}"
+      register: __pqc_readiness_saved
+      failed_when: false
+
+    - name: RHEL - set the saved policy
+      ansible.builtin.command: "update-crypto-policies --set {{ __pqc_readiness_revert_to }}"
+      vars:
+        __pqc_readiness_revert_to: "{{ (__pqc_readiness_saved.content | b64decode | trim) if __pqc_readiness_saved.content is defined else 'DEFAULT' }}"
+      when: __pqc_readiness_policy_before.stdout | trim != __pqc_readiness_revert_to
+      register: __pqc_readiness_reverted
+      changed_when: true
+
+    # not a handler: the connection must be back before the checks below
+    - name: RHEL - restart sshd and wait for the connection  # noqa: no-handler
+      when: __pqc_readiness_reverted is changed
+      block:
+        - name: RHEL - restart sshd
+          ansible.builtin.systemd_service:
+            name: sshd
+            state: restarted
+          async: 30
+          poll: 0
+
+        - name: RHEL - wait for SSH
+          ansible.builtin.wait_for_connection:
+            delay: 5
+            timeout: 60
+
+- name: RHEL - policy after
+  ansible.builtin.command: update-crypto-policies --show
+  register: __pqc_readiness_policy_after
+  changed_when: false
+
+- name: RHEL - key exchange offered by sshd
+  ansible.builtin.shell: set -o pipefail && sshd -T | awk '/^kexalgorithms/ {print $2}'
+  register: __pqc_readiness_sshd_kex
+  changed_when: false
+
+- name: RHEL - long-running TLS services that need a restart to use the new policy
+  ansible.builtin.shell: >-
+    set -o pipefail;
+    systemctl list-units --type=service --state=running --no-legend
+    | awk '{print $1}' | grep -E '^(httpd|nginx|postfix|dovecot|named|slapd|dirsrv@.*|pki-tomcatd@.*|java.*)\.service$' || true
+  register: __pqc_readiness_tls_consumers
+  changed_when: false
+
+- name: RHEL - ML-KEM is offered after apply
+  ansible.builtin.assert:
+    that: __pqc_readiness_sshd_kex.stdout is search('mlkem')
+    fail_msg: >-
+      {{ inventory_hostname }}: policy is {{ __pqc_readiness_policy_after.stdout | trim }} but sshd does not
+      offer ML-KEM ({{ __pqc_readiness_sshd_kex.stdout | truncate(120) }})
+    quiet: true
+  when:
+    - pqc_readiness_mode == 'apply'
+    - pqc_remediation_crypto.state | default('') == 'applied' or __pqc_readiness_policy_after.stdout is search('PQ')
+
+- name: RHEL - host result
+  ansible.builtin.set_fact:
+    pqc_readiness_fix:
+      name: "{{ inventory_hostname }}"
+      os: "{{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+      before: "{{ __pqc_readiness_policy_before.stdout | trim }}"
+      after: "{{ __pqc_readiness_policy_after.stdout | trim }}"
+      target: "{{ pqc_remediation_crypto.target | default('') }}"
+      # a dry run cannot see the PQ module before the package update that brings it
+      state: >-
+        {{ ('reverted' if __pqc_readiness_reverted is changed else 'unchanged') if pqc_readiness_mode == 'revert'
+           else ('dry_run: update crypto-policies, then set :PQ'
+                 if pqc_readiness_mode == 'dry_run' and __pqc_readiness_cp_update is changed
+                    and pqc_remediation_crypto.state | default('') == 'skipped'
+                 else pqc_remediation_crypto.state | default('skipped')) }}
+      skip_reason: >-
+        {{ '' if (pqc_readiness_mode == 'dry_run' and __pqc_readiness_cp_update is changed)
+           else _crypto_policy_skip_reason | default('') }}
+      first_kex: "{{ __pqc_readiness_sshd_kex.stdout.split(',')[0] }}"
+      restart_needed: "{{ __pqc_readiness_tls_consumers.stdout_lines }}"
+
+- name: RHEL - result
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: {{ pqc_readiness_fix.state }} - {{ pqc_readiness_fix.before }} ->
+      {{ pqc_readiness_fix.after if pqc_readiness_mode != 'dry_run' else (pqc_readiness_fix.target or pqc_readiness_fix.before) }};
+      SSH kex first: {{ pqc_readiness_fix.first_kex }}{{ ('; skipped: ' ~ pqc_readiness_fix.skip_reason) if pqc_readiness_fix.skip_reason else '' }}

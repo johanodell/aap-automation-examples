@@ -1,0 +1,13 @@
+---
+# DEMO ONLY: pqc.ansible is an UNSUPPORTED community demo collection. Pinned to a
+# commit so the demo does not change under you; raise the version deliberately.
+collections:
+  - name: https://github.com/ansible-tmm/pqc.ansible.git
+    type: git
+    version: 670c106
+  # certified (Automation Hub)
+  - name: ansible.posix          # firewall rule on the report host
+  - name: ansible.windows        # Windows discovery
+  # community (not certified): pqc.ansible uses community.crypto.x509_certificate_info
+  # without declaring it
+  - name: community.crypto

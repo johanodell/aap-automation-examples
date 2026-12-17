@@ -1,0 +1,48 @@
+---
+# ============================================================================
+# DEMO ONLY. Built on pqc.ansible, an UNSUPPORTED community demo collection
+# (https://github.com/ansible-tmm/pqc.ansible). No certified collection is used for
+# the PQC parts. Run it in the PQC execution environment and on test hosts first.
+# ============================================================================
+#
+# Post-quantum key exchange on RHEL 9 through the system crypto-policy (DEFAULT ->
+# DEFAULT:PQ, hybrid ML-KEM for SSH, OpenSSL/TLS and GnuTLS; classical algorithms
+# stay). In batches, stops at the first failure. Suggested workflow: dry_run ->
+# approval -> apply -> pqc_discover.yml. revert resets to the policy before.
+#
+# Survey:      vm_name (default rhel), pqc_mode (dry_run | apply | revert), pqc_serial (default 2)
+# Credentials: Machine (become); optional Elastic Kibana
+- name: PQC - crypto-policy remediation (RHEL 9)
+  hosts: "{{ vm_name | default('rhel') }}"
+  become: true
+  gather_facts: true
+  serial: "{{ pqc_serial | default(2) | int }}"
+  max_fail_percentage: 0
+  tasks:
+    - name: Crypto-policy
+      ansible.builtin.include_role:
+        name: example.automation.pqc_readiness
+        tasks_from: remediate_rhel
+      vars:
+        pqc_readiness_mode: "{{ pqc_mode | default('dry_run') }}"
+
+- name: PQC - remediation report
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Report
+      ansible.builtin.include_role:
+        name: example.automation.pqc_readiness
+        tasks_from: remediate_report
+      vars:
+        pqc_readiness_mode: "{{ pqc_mode | default('dry_run') }}"
+
+    - name: Elastic case - comment on the PQC case
+      ansible.builtin.include_role:
+        name: example.automation.elastic_case
+      vars:
+        elastic_case_key: pqc/fleet
+        elastic_case_create: never
+        elastic_case_comment: "{{ pqc_readiness_report }}"
+        elastic_case_status: "{{ 'in-progress' if pqc_mode | default('dry_run') == 'apply' else '' }}"

@@ -1,0 +1,59 @@
+---
+# DEMO ONLY - unsupported community demo collection pqc.ansible, no certified content.
+# Read-only crypto posture of a RHEL host (pqc.ansible.crypto_posture_snapshot over
+# SSH, needs become): OpenSSL ML-KEM support, crypto-policy, sshd key exchange, host
+# keys, TLS services, certificates. Sets pqc_readiness_host and writes a CycloneDX CBOM.
+- name: Linux - crypto posture
+  ansible.builtin.include_role:
+    name: pqc.ansible.crypto_posture_snapshot
+
+- name: Linux - score the host
+  pqc.ansible.normalize_pqc:
+    crypto_report: "{{ pqc_crypto_report }}"
+  register: __pqc_readiness_normalized
+  become: false
+
+- name: Linux - report directory
+  ansible.builtin.file:
+    path: "{{ pqc_readiness_report_dir }}/cbom"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: Linux - write the CBOM
+  pqc.ansible.generate_cbom:
+    crypto_report: "{{ pqc_crypto_report }}"
+    output_file: "{{ pqc_readiness_report_dir }}/cbom/{{ inventory_hostname }}.cbom.json"
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: Linux - host result
+  ansible.builtin.set_fact:
+    pqc_readiness_host:
+      name: "{{ inventory_hostname }}"
+      platform: linux
+      os: "{{ ansible_distribution | default('Linux') }} {{ ansible_distribution_version | default('') }}"
+      summary: "{{ __pqc_readiness_normalized.summary }}"
+      findings: "{{ __pqc_readiness_normalized.findings | default([]) }}"
+      crypto_policy: "{{ (pqc_crypto_policy | default({})).profile | default('n/a') }}"
+      ssh_first_kex: "{{ (pqc_sshd_first_kex | default({})).name | default(pqc_sshd_first_kex | default('')) }}"
+      certificates: []
+      tls_groups: []
+      cbom_file: "{{ pqc_readiness_report_dir }}/cbom/{{ inventory_hostname }}.cbom.json"
+      groups: "{{ group_names + pqc_readiness_host_groups[inventory_hostname] | default([]) }}"
+      raw: "{{ pqc_crypto_report }}"    # for the web page
+
+- name: Linux - readiness
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} ({{ pqc_readiness_host.os }}): {{ pqc_readiness_host.summary.compliance_score }}% ready,
+      {{ pqc_readiness_host.summary.pass }} pass / {{ pqc_readiness_host.summary.fail }} fail,
+      crypto-policy {{ pqc_readiness_host.crypto_policy }}

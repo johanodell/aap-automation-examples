@@ -1,0 +1,70 @@
+{#- PQC readiness report (markdown) for the role pqc_readiness: the job output and the Elastic case.
+    In: __pqc_readiness_hosts (pqc_readiness_host per host), __pqc_readiness_qualified (qualify_profile results), __pqc_readiness_profiles, __pqc_readiness_as_of -#}
+{%- set icon = {'allow': '✅', 'deprecated': '🟡', 'deny': '❌', 'not_applicable': '–'} -%}
+{%- macro light(score) -%}{{ '🟢' if score | float >= 80 else ('🟡' if score | float >= 50 else '🔴') }}{%- endmacro -%}
+{%- set linux = __pqc_readiness_hosts | selectattr('platform', 'eq', 'linux') | sort(attribute='name') | list -%}
+{%- set windows = __pqc_readiness_hosts | selectattr('platform', 'eq', 'windows') | sort(attribute='name') | list -%}
+**PQC readiness** - {{ __pqc_readiness_hosts | length }} servers ({{ linux | length }} Linux, {{ windows | length }} Windows), read-only discovery. Profiles judged as of {{ __pqc_readiness_as_of }}.
+
+> DEMO ONLY - built on the unsupported community demo collection pqc.ansible; no certified collection is used. Scores and profile verdicts are indicative, not an assessment.
+
+### Servers
+
+| | Server | OS | Ready | Pass / fail | Key exchange | Crypto-policy / Schannel |
+|---|---|---|---:|---:|---|---|
+{% for h in linux + windows %}
+| {{ light(h.summary.compliance_score) }} | {{ h.name }} | {{ h.os }} | {{ h.summary.compliance_score }}% | {{ h.summary.pass }} / {{ h.summary.fail }} | {{ h.ssh_first_kex | default('-', true) }} | {{ h.crypto_policy if h.platform == 'linux' else ('TLS groups: ' ~ (h.tls_groups | join(', ') if h.tls_groups else 'none read')) }} |
+{% endfor %}
+
+{% set certs = windows | map(attribute='certificates') | flatten -%}
+{% if certs %}
+### Certificates on Windows (LocalMachine\My)
+
+{% set ns = namespace(kinds={}) -%}
+{% for c in certs -%}
+{% set k = c.public_key_algorithm ~ ' ' ~ c.public_key_size ~ ' / ' ~ c.signature_algorithm -%}
+{% set _ = ns.kinds.update({k: ns.kinds.get(k, 0) + 1}) -%}
+{% endfor -%}
+{{ certs | length }} certificates, {{ certs | selectattr('risk', 'in', ['hybrid', 'pqc_only']) | list | length }} post-quantum. None of the classical ones survive a quantum computer that can run Shor's algorithm - they all need to be re-issued once the CA can sign with ML-DSA.
+
+| Key / signature | Certificates |
+|---|---:|
+{% for k, n in ns.kinds | dictsort(by='value', reverse=true) %}
+| {{ k }} | {{ n }} |
+{% endfor %}
+
+{% endif %}
+{% if __pqc_readiness_qualified.results | default([]) | length > 0 %}
+### Compliance profiles (Linux)
+
+✅ allowed · 🟡 deprecated · ❌ not compliant · – does not apply to this host's groups
+
+| Server | {{ __pqc_readiness_profiles | join(' | ') }} |
+|---|{% for p in __pqc_readiness_profiles %}:---:|{% endfor %}
+
+{% for h in linux %}
+| {{ h.name }} |{% for p in __pqc_readiness_profiles %}{% set r = __pqc_readiness_qualified.results | selectattr('item.0.name', 'eq', h.name) | selectattr('item.1', 'eq', p) | first | default({}) %} {{ icon[(r.decision | default({})).verdict | default('not_applicable')] }} |{% endfor %}
+
+{% endfor %}
+
+{% endif %}
+### Most common gaps
+
+{% set ns2 = namespace(gaps={}, fix={}) -%}
+{% for h in __pqc_readiness_hosts -%}
+{% for f in h.findings | selectattr('status', 'eq', 'fail') -%}
+{% set _ = ns2.gaps.update({f.title: ns2.gaps.get(f.title, 0) + 1}) -%}
+{% set _ = ns2.fix.update({f.title: f.fix_text}) -%}
+{% endfor -%}
+{% endfor -%}
+| Gap | Servers | What to do |
+|---|---:|---|
+{% for t, n in (ns2.gaps | dictsort(by='value', reverse=true))[:10] %}
+| {{ t }} | {{ n }} | {{ ns2.fix[t] | truncate(140) }} |
+{% endfor %}
+
+### What this means
+
+- **Discovery first:** this is the inventory of where classical public-key cryptography (RSA, ECDH, ECDSA) is used - the "harvest now, decrypt later" exposure.
+- **Linux:** RHEL can move the whole host to post-quantum key exchange with one crypto-policy change (no per-service configuration) - reviewed and dry-run first.
+- **Windows:** Schannel and AD CS cannot do post-quantum TLS or certificates yet. What can be done now is to know every certificate and be able to replace all of them automatically - the certificate lifecycle job does exactly that, and will issue ML-DSA certificates when the CA can.

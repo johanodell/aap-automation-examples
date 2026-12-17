@@ -1,0 +1,18 @@
+---
+# DEMO ONLY - unsupported community demo collection pqc.ansible, no certified content.
+# Summary of remediate_rhel on the controller; sets pqc_readiness_report
+- name: Remediation report - build it
+  ansible.builtin.set_fact:
+    pqc_readiness_report: "{{ lookup('ansible.builtin.template', 'remediate_report.md.j2') }}"
+    __pqc_readiness_fixes: >-
+      {{ groups['all'] | map('extract', hostvars) | selectattr('pqc_readiness_fix', 'defined')
+         | map(attribute='pqc_readiness_fix') | sort(attribute='name') | list }}
+
+- name: Remediation report - show it
+  ansible.builtin.debug:
+    msg: "{{ pqc_readiness_report.split('\n') }}"
+
+- name: Remediation report - publish for AAP
+  ansible.builtin.set_stats:
+    data:
+      pqc_remediation: "{{ __pqc_readiness_fixes | items2dict(key_name='name', value_name='state') if __pqc_readiness_fixes else {} }}"

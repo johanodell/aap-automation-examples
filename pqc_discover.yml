@@ -1,0 +1,107 @@
+---
+# ============================================================================
+# DEMO ONLY. Built on pqc.ansible, an UNSUPPORTED community demo collection
+# (https://github.com/ansible-tmm/pqc.ansible), from the Ansible PQC Discovery
+# solution guide. No certified collection is used for the PQC parts. The scores and
+# compliance verdicts are indicative, not an assessment. Run it in the PQC execution
+# environment (execution-environments/pqc) and on test hosts first.
+# ============================================================================
+#
+# PQC readiness discovery of Linux AND Windows. READ-ONLY: changes nothing.
+#   Linux     crypto-policy, OpenSSL ML-KEM support, sshd key exchange, host keys,
+#             TLS services, certificates; a CycloneDX CBOM per host and verdicts per
+#             compliance profile (NIST IR 8547, CNSA 2.0, BSI, EU, PCI DSS)
+#   Windows   Schannel TLS groups, certificates in LocalMachine\My, OpenSSH key exchange
+#   Report    red/yellow/green per host in the job, as a web page on the report host
+#             (group pqc_report_server, nginx; optional) and in an Elastic case (optional)
+#
+# Survey:      pqc_linux_hosts (default rhel), pqc_windows_hosts (default windows),
+#              pqc_as_of (YYYY-MM-DD, default today)
+# Credentials: Machine (RHEL, become); "Windows login" (Windows, see docs);
+#              optional Elastic Kibana
+- name: PQC - Linux posture
+  hosts: "{{ pqc_linux_hosts | default('rhel') }}"
+  become: true
+  gather_facts: true
+  ignore_unreachable: true
+  tasks:
+    - name: Crypto posture
+      ansible.builtin.include_role:
+        name: example.automation.pqc_readiness
+        tasks_from: linux
+
+- name: PQC - Windows posture
+  hosts: "{{ pqc_windows_hosts | default('windows') }}"
+  gather_facts: false
+  ignore_unreachable: true
+  pre_tasks:
+    # a job template has one machine credential (the Linux one): Windows logs in with
+    # the account from the "Windows login" credential type
+    - name: Windows login from the credential
+      ansible.builtin.set_fact:
+        ansible_user: "{{ windows_login_user }}"
+        ansible_password: "{{ windows_login_password }}"
+      when: windows_login_user is defined
+      no_log: true
+  tasks:
+    - name: Crypto posture
+      ansible.builtin.include_role:
+        name: example.automation.pqc_readiness
+        tasks_from: windows
+
+- name: PQC - fleet report
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Report
+      ansible.builtin.include_role:
+        name: example.automation.pqc_readiness
+        tasks_from: report
+      vars:
+        pqc_readiness_as_of: "{{ pqc_as_of | default('') }}"
+
+# nginx on a host that is not scanned serves the report directory, history/ keeps every
+# earlier report. Put one host in the inventory group pqc_report_server, or leave it empty.
+- name: PQC - publish the report
+  hosts: pqc_report_server
+  become: true
+  gather_facts: false
+  ignore_unreachable: true
+  tasks:
+    - name: Serve the report
+      ansible.builtin.include_role:
+        name: pqc.ansible.report_server
+      vars:
+        pqc_report_server_port: "{{ pqc_report_port | default(8008) | int }}"
+
+    - name: Remember the link
+      ansible.builtin.set_fact:
+        pqc_report_link: "http://{{ inventory_hostname }}:{{ pqc_report_port | default(8008) }}/profile-report.html"
+      delegate_to: localhost
+      delegate_facts: true
+
+- name: PQC - Elastic case and link
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Elastic case - PQC readiness, one comment per run
+      ansible.builtin.include_role:
+        name: example.automation.elastic_case
+      vars:
+        elastic_case_key: pqc/fleet
+        elastic_case_create: always
+        elastic_case_title: "PQC readiness - Linux and Windows fleet (demo)"
+        elastic_case_description: >-
+          DEMO ONLY - post-quantum cryptography readiness of the fleet, discovered read-only with the
+          unsupported community demo collection pqc.ansible (no certified collection). Each run adds a comment.
+        elastic_case_tags: [pqc, crypto, ansible, demo]
+        elastic_case_comment: >-
+          {{ ('**Report:** [' ~ pqc_report_link ~ '](' ~ pqc_report_link ~ ')\n\n') if pqc_report_link is defined else '' }}{{
+          hostvars['localhost'].pqc_readiness_report }}
+        elastic_case_status: open
+
+    - name: Link to the report
+      ansible.builtin.debug:
+        msg: "PQC report (DEMO ONLY): {{ pqc_report_link | default('not published - the group pqc_report_server is empty') }}"

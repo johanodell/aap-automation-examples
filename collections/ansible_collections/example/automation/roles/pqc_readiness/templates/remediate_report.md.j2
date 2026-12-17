@@ -1,0 +1,21 @@
+{%- set fixes = groups['all'] | map('extract', hostvars) | selectattr('pqc_readiness_fix', 'defined')
+                | map(attribute='pqc_readiness_fix') | sort(attribute='name') | list -%}
+{%- set mode = pqc_readiness_mode -%}
+**PQC remediation (RHEL 9) - {{ mode | replace('_', ' ') }}**
+
+> DEMO ONLY - built on the unsupported community demo collection pqc.ansible; no certified collection is used.
+
+| Server | OS | State | Policy before | Policy {{ 'target' if mode == 'dry_run' else 'after' }} | SSH kex first | Restart needed |
+|---|---|---|---|---|---|---|
+{% for f in fixes %}
+| {{ f.name }} | {{ f.os }} | {{ f.state ~ ((' (' ~ f.skip_reason ~ ')') if f.skip_reason else '') }} | {{ f.before }} | {{ (f.target or f.before) if mode == 'dry_run' else f.after }} | {{ f.first_kex }} | {{ f.restart_needed | join(', ') or '-' }} |
+{% endfor %}
+
+{% if mode == 'dry_run' %}
+Nothing was changed. Approve the apply step to set the policy.
+{% elif mode == 'apply' %}
+SSH, OpenSSL/TLS and GnuTLS now negotiate hybrid ML-KEM first; classical algorithms remain for older clients.
+Run the discovery again to see the new score.
+{% else %}
+Back to the saved policies.
+{% endif %}

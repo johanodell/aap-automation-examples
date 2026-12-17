@@ -1,0 +1,42 @@
+---
+# ============================================================================
+# DEMO ONLY: execution environment for pqc_discover.yml and pqc_remediate_rhel9.yml.
+# It contains pqc.ansible, an UNSUPPORTED community demo collection, and
+# community.crypto - kept apart from the execution environment of the supported
+# content on purpose.
+# ============================================================================
+# Build: ansible-builder build -t <registry>/pqc-ee:<tag> --build-arg
+#        ANSIBLE_GALAXY_SERVER_CERTIFIED_TOKEN=<token> --build-arg ANSIBLE_GALAXY_SERVER_VALIDATED_TOKEN=<token>
+version: 3
+
+images:
+  base_image:
+    # ansible-core 2.20, Python 3.12
+    name: registry.redhat.io/ansible-automation-platform-27/ee-minimal-rhel9:2.20
+
+dependencies:
+  galaxy: requirements.yml
+  python: requirements.txt
+  system: bindep.txt
+  # Ansible in the base image runs on Python 3.12; /usr/bin/python3 is the system 3.9
+  python_interpreter:
+    package_system: python3.12
+    python_path: /usr/bin/python3.12
+  exclude:
+    system:
+      - python3-devel
+
+options:
+  package_manager_path: /usr/bin/microdnf
+
+additional_build_files:
+  - src: ansible-galaxy.cfg
+    dest: configs
+
+additional_build_steps:
+  prepend_galaxy:
+    - COPY _build/configs/ansible-galaxy.cfg /etc/ansible/ansible.cfg
+    - ARG ANSIBLE_GALAXY_SERVER_CERTIFIED_TOKEN
+    - ARG ANSIBLE_GALAXY_SERVER_VALIDATED_TOKEN
+  append_final:
+    - LABEL name="pqc-ee" summary="PQC discovery demo EE - unsupported pqc.ansible, demo only"

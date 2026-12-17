@@ -1,0 +1,69 @@
+---
+# DEMO ONLY - unsupported community demo collection pqc.ansible, no certified content.
+# Fleet report on the controller (run on localhost after linux/windows): the Linux
+# CBOMs are judged against the compliance profiles; the result is a markdown report
+# (pqc_readiness_report, for the job and an Elastic case) and a web page in
+# pqc_readiness_report_dir (profile-report.html, a copy under history/).
+- name: Report - collect the hosts
+  ansible.builtin.set_fact:
+    __pqc_readiness_hosts: >-
+      {{ groups['all'] | difference(['localhost']) | map('extract', hostvars)
+         | selectattr('pqc_readiness_host', 'defined') | map(attribute='pqc_readiness_host') | list }}
+    __pqc_readiness_as_of: "{{ pqc_readiness_as_of or now(utc=true).strftime('%Y-%m-%d') }}"
+    __pqc_readiness_profiles: "{{ pqc_readiness_profiles }}"
+
+- name: Report - at least one host was scanned
+  ansible.builtin.assert:
+    that: __pqc_readiness_hosts | length > 0
+    fail_msg: No host produced a crypto posture report - check the host patterns and credentials
+    quiet: true
+
+- name: Report - judge the Linux CBOMs against the profiles
+  pqc.ansible.qualify_profile:
+    profile: "{{ item.1 }}"
+    cbom_file: "{{ item.0.cbom_file }}"
+    as_of: "{{ __pqc_readiness_as_of }}"
+    groups: "{{ item.0.groups }}"
+    output_file: "{{ pqc_readiness_report_dir }}/profiles/{{ item.1 }}/{{ item.0.name }}.json"
+  loop: "{{ __pqc_readiness_hosts | selectattr('platform', 'eq', 'linux') | list | product(pqc_readiness_profiles) | list }}"
+  loop_control:
+    label: "{{ item.0.name }} {{ item.1 }}"
+  register: __pqc_readiness_qualified
+
+- name: Report - build it
+  ansible.builtin.set_fact:
+    pqc_readiness_report: "{{ lookup('ansible.builtin.template', 'report.md.j2') }}"
+
+- name: Report - show it
+  ansible.builtin.debug:
+    msg: "{{ pqc_readiness_report.split('\n') }}"
+
+- name: Report - history directory
+  ansible.builtin.file:
+    path: "{{ pqc_readiness_report_dir }}/history"
+    state: directory
+    mode: "0755"
+
+- name: Report - web page
+  ansible.builtin.template:
+    src: report.html.j2
+    dest: "{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - {dest: "{{ pqc_readiness_report_dir }}/profile-report.html", base: ""}
+    - {dest: "{{ pqc_readiness_report_dir }}/history/{{ __pqc_readiness_as_of }}-job{{ __pqc_readiness_job_id or 'local' }}.html", base: "../"}
+  loop_control:
+    label: "{{ item.dest }}"
+  vars:
+    __pqc_readiness_job_id: "{{ awx_job_id | default('') }}"
+    __pqc_readiness_job_url: >-
+      {{ (aap_url | default('') | regex_replace('/+$', '') ~ '/execution/jobs/playbook/' ~ awx_job_id ~ '/output')
+         if aap_url | default('') and awx_job_id is defined else '' }}
+    __pqc_readiness_base: "{{ item.base }}"
+
+- name: Report - publish the scores for AAP
+  ansible.builtin.set_stats:
+    data:
+      pqc_hosts: "{{ __pqc_readiness_hosts | map(attribute='name') | list }}"
+      pqc_scores: >-
+        {{ dict(__pqc_readiness_hosts | map(attribute='name') | zip(__pqc_readiness_hosts | map(attribute='summary.compliance_score'))) }}

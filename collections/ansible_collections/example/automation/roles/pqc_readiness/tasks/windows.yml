@@ -1,0 +1,45 @@
+---
+# DEMO ONLY - unsupported community demo collection pqc.ansible, no certified content.
+# Read-only crypto posture of a Windows host (pqc.ansible.crypto_posture_snapshot_windows
+# over WinRM/PSRP): Schannel TLS groups, certificates in LocalMachine\My, OpenSSH key
+# exchange. Scored with the same rules as Linux. Sets pqc_readiness_host.
+- name: Windows - facts
+  ansible.builtin.setup:
+    gather_subset: [min]
+
+- name: Windows - crypto posture
+  ansible.builtin.include_role:
+    name: pqc.ansible.crypto_posture_snapshot_windows
+
+- name: Windows - score the host
+  pqc.ansible.normalize_pqc:
+    crypto_report: "{{ pqc_crypto_report }}"
+  register: __pqc_readiness_normalized
+  delegate_to: localhost
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: Windows - host result
+  ansible.builtin.set_fact:
+    pqc_readiness_host:
+      name: "{{ inventory_hostname }}"
+      platform: windows
+      os: "{{ pqc_crypto_report.windows_os_name }} ({{ pqc_crypto_report.windows_os_build }})"
+      summary: "{{ __pqc_readiness_normalized.summary }}"
+      findings: "{{ __pqc_readiness_normalized.findings | default([]) }}"
+      crypto_policy: n/a
+      ssh_first_kex: >-
+        {{ ((pqc_crypto_report.windows_openssh.kex_algorithms | default([], true) | list) + ['OpenSSH: none'])[0]
+           if pqc_crypto_report.windows_openssh.installed | default(false) | bool else 'OpenSSH not installed' }}
+      certificates: "{{ pqc_crypto_report.windows_certificates }}"
+      tls_groups: "{{ pqc_crypto_report.windows_tls_groups }}"
+      cbom_file: ""
+      groups: "{{ group_names }}"
+
+- name: Windows - readiness
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} ({{ pqc_readiness_host.os }}): {{ pqc_readiness_host.summary.compliance_score }}% ready,
+      {{ pqc_readiness_host.summary.pass }} pass / {{ pqc_readiness_host.summary.fail }} fail,
+      {{ pqc_readiness_host.certificates | length }} certificates, TLS groups {{ pqc_readiness_host.tls_groups | join(', ') }}
