@@ -103,25 +103,34 @@
       when: not aap_config_allow_update | bool
       tags: always
 
-    - name: Guard - stop if any of them exist already
-      ansible.builtin.assert:
-        that: aap_config_guard_existing | length == 0
-        fail_msg: |-
-          These objects exist in AAP already and would be UPDATED to match aap_config/:
-          {% for e in aap_config_guard_existing %}
-            - {{ e }}
-          {% endfor %}
-          They may belong to someone else - credential types and execution environments are
-          shared by all organizations. Check with the owner of the AAP platform. Then rename
-          yours in aap_config/, or run again with -e aap_config_allow_update=true.
-        success_msg: Nothing in AAP has the same name as an object of aap_config/
-      vars:
+    - name: Guard - objects that exist in AAP already
+      ansible.builtin.set_fact:
         aap_config_guard_existing: >-
           {%- set out = [] -%}
           {%- for r in aap_config_guard_found.results if r.json.count > 0 -%}
           {%-   set _ = out.append(r.item.endpoint ~ ': ' ~ r.item.name) -%}
           {%- endfor -%}
           {{ out }}
+      when: not aap_config_allow_update | bool
+      tags: always
+
+    - name: Guard - these would be UPDATED to match aap_config/
+      ansible.builtin.debug:
+        var: aap_config_guard_existing
+      when:
+        - not aap_config_allow_update | bool
+        - aap_config_guard_existing | length > 0
+      tags: always
+
+    - name: Guard - stop if any of them exist already
+      ansible.builtin.assert:
+        that: aap_config_guard_existing | length == 0
+        fail_msg: >-
+          {{ aap_config_guard_existing | length }} objects of aap_config/ exist in AAP already (listed above)
+          and would be UPDATED to match the files. They may belong to someone else - credential types and
+          execution environments are shared by all organizations. Check with the owner of the AAP platform.
+          Then rename yours in aap_config/, or run again with -e aap_config_allow_update=true.
+        success_msg: Nothing in AAP has the same name as an object of aap_config/
       when: not aap_config_allow_update | bool
       tags: always
   roles:
