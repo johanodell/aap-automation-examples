@@ -12,14 +12,17 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: restart
         unified_job_template: Windows - Restart service
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - done
         failure_nodes:
           - failed
       - identifier: done
         unified_job_template: Windows - Repair done
+        lookup_organization: "{{ aap_org }}"
       - identifier: failed
         unified_job_template: Windows - Repair failed
+        lookup_organization: "{{ aap_org }}"
   - name: Windows - IIS self-healing
     description: Diagnose, repair and verify IIS
     organization: "{{ aap_org }}"
@@ -29,24 +32,29 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: diagnose
         unified_job_template: Windows - IIS diagnose
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - done
         failure_nodes:
           - remediate
       - identifier: remediate
         unified_job_template: Windows - IIS remediate
+        lookup_organization: "{{ aap_org }}"
         always_nodes:
           - verify
       - identifier: verify
         unified_job_template: Windows - IIS verify
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - done
         failure_nodes:
           - failed
       - identifier: done
         unified_job_template: Windows - Repair done
+        lookup_organization: "{{ aap_org }}"
       - identifier: failed
         unified_job_template: Windows - Repair failed
+        lookup_organization: "{{ aap_org }}"
   - name: Windows - disk self-healing
     description: Clean up, grow the disk, ask a person before a large expansion
     organization: "{{ aap_org }}"
@@ -56,18 +64,21 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: cleanup
         unified_job_template: Windows - Disk cleanup
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - done
         failure_nodes:
           - expand
       - identifier: expand
         unified_job_template: Windows - Disk expand
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - done
         failure_nodes:
           - expand_check
       - identifier: expand_check
         unified_job_template: Windows - Disk expand
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           disk_expand_approval_check: true
         success_nodes:
@@ -83,6 +94,7 @@ controller_workflows:
           - expand_approved
       - identifier: expand_approved
         unified_job_template: Windows - Disk expand
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           disk_expand_approved: true
         success_nodes:
@@ -91,8 +103,10 @@ controller_workflows:
           - failed
       - identifier: done
         unified_job_template: Windows - Repair done
+        lookup_organization: "{{ aap_org }}"
       - identifier: failed
         unified_job_template: Windows - Repair failed
+        lookup_organization: "{{ aap_org }}"
   - name: Windows - alert storm
     description: 'The same problem on many servers: one incident, one question to a person'
     organization: "{{ aap_org }}"
@@ -102,6 +116,7 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: notice
         unified_job_template: Windows - Alert storm notice
+        lookup_organization: "{{ aap_org }}"
         always_nodes:
           - approval
       - identifier: approval
@@ -115,10 +130,12 @@ controller_workflows:
           - maintenance
       - identifier: triage
         unified_job_template: Windows - Alert triage
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           triage_approved: true
       - identifier: maintenance
         unified_job_template: Windows - Maintenance window
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           maintenance_action: start
   - name: RHEL - AIDE file integrity
@@ -130,6 +147,7 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: restore
         unified_job_template: RHEL - AIDE remediate
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           aide_action: restore
         failure_nodes:
@@ -145,13 +163,15 @@ controller_workflows:
           - reject
       - identifier: accept
         unified_job_template: RHEL - AIDE remediate
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           aide_action: accept
       - identifier: reject
         unified_job_template: RHEL - AIDE remediate
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           aide_action: reject
-  - name: PQC - Remediate RHEL 9 (demo)
+  - name: PQC - Remediate RHEL 9 with approval (demo)
     description: DEMO ONLY - unsupported community collection pqc.ansible, no certified content. Dry run, approval, apply,
       discover again
     organization: "{{ aap_org }}"
@@ -161,6 +181,7 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: dry_run
         unified_job_template: PQC - Remediate RHEL 9 (demo)
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           pqc_mode: dry_run
         success_nodes:
@@ -174,15 +195,17 @@ controller_workflows:
           - apply
       - identifier: apply
         unified_job_template: PQC - Remediate RHEL 9 (demo)
+        lookup_organization: "{{ aap_org }}"
         extra_data:
           pqc_mode: apply
         success_nodes:
           - discover
       - identifier: discover
         unified_job_template: PQC - Discover (demo)
+        lookup_organization: "{{ aap_org }}"
     survey_enabled: true
     survey_spec:
-      name: PQC - Remediate RHEL 9 (demo)
+      name: PQC - Remediate RHEL 9 with approval (demo)
       description: ''
       spec:
         - question_name: Server(s)
@@ -202,22 +225,27 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: join
         unified_job_template: Windows - AD join
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - time
       - identifier: time
         unified_job_template: Windows - Time sync
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - wsus
       - identifier: wsus
         unified_job_template: Windows - WSUS client
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - groups
       - identifier: groups
         unified_job_template: Windows - Local groups
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - health
       - identifier: health
         unified_job_template: Windows - Health check
+        lookup_organization: "{{ aap_org }}"
     survey_enabled: true
     survey_spec:
       name: Windows - New server
@@ -257,14 +285,17 @@ controller_workflows:
     simplified_workflow_nodes:
       - identifier: join
         unified_job_template: Windows - AD join
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - apps
       - identifier: apps
         unified_job_template: Windows - Client apps
+        lookup_organization: "{{ aap_org }}"
         success_nodes:
           - wsus
       - identifier: wsus
         unified_job_template: Windows - WSUS client
+        lookup_organization: "{{ aap_org }}"
     survey_enabled: true
     survey_spec:
       name: Windows - New client

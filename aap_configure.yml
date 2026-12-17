@@ -1,7 +1,7 @@
 ---
 # Configuration as code: makes Ansible Automation Platform look like aap_config/ -
 # credential types, credentials, execution environments, the project and inventories,
-# every job template and workflow of this repository, schedules and the Event-Driven
+# every job template and workflow of this repository, and the Event-Driven
 # Ansible project, decision environment and rulebook activations.
 # Uses the validated collection infra.aap_configuration (dispatch role).
 #

@@ -15,8 +15,6 @@ aap_ee_pqc_image: registry.example.com/automation/pqc-ee:latest
 aap_ee_registry_credential: ""            # Container Registry credential, empty = public
 aap_de_image: registry.redhat.io/ansible-automation-platform-27/de-supported-rhel9:latest
 
-# Schedules are created disabled; true when the jobs work in your environment
-aap_schedules_enabled: false
 # Rulebook activations are created disabled; true when Kafka and the topics exist
 aap_activations_enabled: false
 

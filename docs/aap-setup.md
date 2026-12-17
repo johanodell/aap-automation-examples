@@ -1,6 +1,9 @@
 # Setting up the examples in Ansible Automation Platform
 
-This page describes what to create in AAP for the playbooks of this project. Names in
+This page describes what to create in AAP for the playbooks of this project. All of
+it is also in [aap_config/](../aap_config) as code: `aap_configure.yml` creates it with
+`infra.aap_configuration` (see the README). Read this page to understand it, or to set
+it up by hand. Names in
 quotes are the names the content looks for; change them in the role defaults if yours
 differ.
 
@@ -104,12 +107,32 @@ injectors:
     windows_certificate_digicert_org_id: "{{ organization_id }}"
 ```
 
+### ServiceNow ITSM
+
+```yaml
+fields:
+  - {id: host, type: string, label: Instance URL}
+  - {id: username, type: string, label: Username}
+  - {id: password, type: string, label: Password, secret: true}
+injectors:
+  env:
+    SN_HOST: "{{ host }}"
+    SN_USERNAME: "{{ username }}"
+    SN_PASSWORD: "{{ password }}"
+```
+
+### AD join account and Windows login
+
+Two username/password types. *AD join account* injects `windows_ad_join_user` and
+`windows_ad_join_password` (an account that may join computers). *Windows login*
+injects `windows_login_user` and `windows_login_password`. The PQC discovery uses it,
+because its Machine credential is the RHEL one.
+
 ### Built-in types
 
 - **Red Hat Ansible Automation Platform**: for the triage and the maintenance windows
   (they read and start jobs through the API). Use a user with execute on the
   templates below and admin on the inventory "Maintenance windows".
-- **ServiceNow ITSM**: environment `SN_HOST`, `SN_USERNAME`, `SN_PASSWORD`.
 - **Machine**: a domain account (`user@DOMAIN.FQDN`) for the Windows servers.
 - **OpenShift or Kubernetes API Bearer Token**: for the disk expansion.
 
@@ -169,6 +192,25 @@ Notes:
   delegated to the OU rather than a domain admin. The users live in
   `vars/ad_users.yml`: a pull request is the change request.
 
+### Windows build
+
+| Name | Playbook | Credentials | Survey / prompt |
+|---|---|---|---|
+| Windows - AD join | windows_ad_join.yml | Machine (local admin), AD join account | vm_name, new_hostname |
+| Windows - Time sync | windows_time_sync.yml | Machine | vm_name |
+| Windows - File server | windows_file_server.yml | Machine | vm_name |
+| Windows - Software repository | windows_software_repository.yml | Machine | vm_name, skip_download |
+| Windows - Client apps | windows_client_apps.yml | Machine | vm_name, windows_client_apps_install |
+| Windows - WSUS server | windows_wsus_server.yml | Machine | vm_name, promote_after_days |
+| Windows - WSUS client | windows_wsus_client.yml | Machine | vm_name, wsus_ring |
+
+### PQC (demo only - unsupported pqc.ansible, PQC EE)
+
+| Name | Playbook | Credentials | Survey / prompt |
+|---|---|---|---|
+| PQC - Discover (demo) | pqc_discover.yml | Machine (RHEL), Windows login, Elastic | pqc_linux_hosts, pqc_windows_hosts, pqc_as_of |
+| PQC - Remediate RHEL 9 (demo) | pqc_remediate_rhel9.yml | Machine (RHEL), Elastic | vm_name, pqc_mode, pqc_serial |
+
 ### RHEL security
 
 | Name | Playbook | Credentials | Survey / prompt |
@@ -212,6 +254,15 @@ Windows - disk self-healing
 Windows - alert storm
   Alert storm notice ──> Approval ──approve──> Alert triage (triage_approved: true)
                                   └─deny─────> Maintenance window (maintenance_action: start)
+
+Windows - New server
+  AD join ──> Time sync ──> WSUS client ──> Local groups ──> Health check
+
+Windows - New client
+  AD join ──> Client apps ──> WSUS client
+
+PQC - Remediate RHEL 9 with approval (demo)
+  Remediate (dry_run) ──> Approval ──> Remediate (apply) ──> Discover
 
 RHEL - AIDE file integrity
   AIDE remediate (aide_action: restore) ──failure──> Approval ──approve──> AIDE remediate (aide_action: accept)
