@@ -27,3 +27,9 @@ aap_hostname: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') }}"
 aap_username: "{{ lookup('ansible.builtin.env', 'AAP_USERNAME') }}"
 aap_password: "{{ lookup('ansible.builtin.env', 'AAP_PASSWORD') }}"
 aap_validate_certs: true
+
+# The first project sync installs the collections of collections/requirements.yml and
+# can take several minutes: wait for it (retries x delay seconds) before the templates
+# are created, which need the playbooks of the synced project
+controller_configuration_projects_async_retries: 120
+controller_configuration_projects_async_delay: 5
