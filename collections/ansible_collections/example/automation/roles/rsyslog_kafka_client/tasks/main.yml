@@ -40,7 +40,7 @@
     group: root
     mode: "0644"
     content: |
-      # {{ ansible_managed }}
+      # Managed by Ansible (role example.automation.rsyslog_kafka_client)
       module(load="omkafka")
   notify: Restart rsyslog
 
