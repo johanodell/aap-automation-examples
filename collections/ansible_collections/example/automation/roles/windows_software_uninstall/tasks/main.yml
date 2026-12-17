@@ -53,7 +53,9 @@
 - name: Report the result
   ansible.builtin.debug:
     msg:
-      - "Removed: {{ __windows_software_uninstall_removed.results | selectattr('changed') | map(attribute='item.Name') | list }}"
+      - >-
+        {{ 'Would remove' if ansible_check_mode else 'Removed' }}:
+        {{ __windows_software_uninstall_removed.results | selectattr('changed') | map(attribute='item.Name') | list }}
       - >-
         Reboot required: {{ __windows_software_uninstall_removed.results | selectattr('reboot_required', 'defined')
         | selectattr('reboot_required') | list | length > 0 }}

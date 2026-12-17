@@ -2,7 +2,7 @@
 """Talks to the HAProxy runtime API over TCP.
 
   haproxy_cli.py HOST PORT stat BACKEND
-      -> JSON {"srv03": {"status": "UP", "sessions": 0, "admin": "READY"}, ...}
+      -> JSON {"web01": {"status": "UP", "sessions": 0, "admin": "READY"}, ...}
   haproxy_cli.py HOST PORT state BACKEND SERVER ready|drain|maint
       -> sets the server's admin state, prints the new stat line as JSON
 

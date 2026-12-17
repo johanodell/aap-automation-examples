@@ -127,6 +127,9 @@
   ansible.builtin.debug:
     msg:
       - "Source: {{ windows_patch_source }}"
+      - >-
+        Pending reboot before patching: {{ ('yes, would reboot first' if ansible_check_mode else 'yes, rebooted first')
+        if __windows_patch_before.output[0].RebootPending else 'no' }}
       - "{{ 'Missing' if ansible_check_mode else 'Installed' }}: {{ windows_patch_result.kbs | join(', ') or 'none - up to date' }}"
       - "Rebooted: {{ windows_patch_result.rebooted }}"
       - "Services running again: {{ __windows_patch_before.output[0].Running | join(', ') or 'none to check' }}"

@@ -82,6 +82,28 @@ injectors:
     kafka_client_key: "{{ kafka_client_key }}"
 ```
 
+### Certificate export and DigiCert CertCentral (for the certificates)
+
+```yaml
+# "Certificate export" - the password of the exported PFX files
+fields:
+  - {id: export_password, type: string, label: PFX password, secret: true}
+injectors:
+  extra_vars:
+    windows_certificate_export_password: "{{ export_password }}"
+```
+
+```yaml
+# "DigiCert CertCentral" - only for windows_certificate_source: digicert
+fields:
+  - {id: api_key, type: string, label: API key, secret: true}
+  - {id: organization_id, type: string, label: Organization ID}
+injectors:
+  extra_vars:
+    windows_certificate_digicert_api_key: "{{ api_key }}"
+    windows_certificate_digicert_org_id: "{{ organization_id }}"
+```
+
 ### Built-in types
 
 - **Red Hat Ansible Automation Platform**: for the triage and the maintenance windows
@@ -114,6 +136,38 @@ against it.
 | Windows - Repair done | windows_repair_done.yml | ServiceNow, Elastic | prompt extra vars |
 | Windows - Troubleshoot | windows_troubleshoot.yml | Machine, Elastic | vm_name, complaint, lookback_hours, check_url, case_id |
 | Windows - Simulate failure | windows_simulate_failure.yml | Machine | vm_name, simulate_failure, service_name, disk_mode |
+
+### Windows operations
+
+| Name | Playbook | Credentials | Survey / prompt |
+|---|---|---|---|
+| Windows - Health check | windows_health_check.yml | Machine | vm_name, health_incident |
+| Windows - Patch | windows_patch.yml | Machine, AAP (optional) | vm_name, patch_source, patch_batch, patch_reject |
+| Windows - Certificates | windows_certificates.yml | Machine, Certificate export, DigiCert (optional) | vm_name, cert_force_renew, cert_export_share |
+| Windows - Web rolling update | windows_web_rolling_update.yml | Machine, AAP (optional) | web_action, web_version |
+| Windows - Web content | windows_web_content.yml | Machine | web_version |
+| Windows - Local groups | windows_local_groups.yml | Machine | vm_name |
+| Windows - Uninstall software | windows_software_uninstall.yml | Machine | vm_name, software_name |
+| AD - Users | windows_ad_users.yml | Machine (AD rights) | ad_users_password (password) |
+| AD - Create user | windows_ad_user_create.yml | Machine (AD rights) | firstname, surname, password (password), groups_to_join, ticket, home_server |
+
+Notes:
+
+- **Patch** runs `serial` batches (default 50%) with `max_fail_percentage: 0`. Run it
+  in check mode first: it lists the missing updates. `patch_source: share` installs
+  `.msu` files from `windows_patch_share` (as the computer account).
+- **Certificates**: `windows_certificate_source` (adcs or digicert) and the common
+  name are inventory variables per group or host. For AD CS the template
+  (`WebServer` by default) must allow *Enroll* for Domain Computers. For the export,
+  Domain Computers need *create folder* on the share and only the consumers read.
+  Schedule it daily; the artifact `cert_report` lists expiring certificates for a
+  ServiceNow step.
+- **Web rolling update**: the job's execution environment must reach the HAProxy
+  runtime API (`windows_web_rolling_update_haproxy_host`, group_vars/web_farm.yml).
+  The server names in the backend are the inventory names.
+- **AD**: the job targets the first host of `domain_controllers`. Use an account
+  delegated to the OU rather than a domain admin. The users live in
+  `vars/ad_users.yml`: a pull request is the change request.
 
 ### RHEL security
 
