@@ -1283,7 +1283,8 @@ controller_templates:
           min: 1
           max: 50
   - name: AAP - Configure from Git
-    description: 'Configuration as code: makes AAP look like aap_config/ (infra.aap_configuration)'
+    description: 'CHANGES THE PLATFORM: makes AAP match aap_config/ in Git and overwrites changes made by hand. Check the
+      Git changes, the synced commit and running jobs before you run it.'
     organization: "{{ aap_org }}"
     project: Automation examples
     playbook: aap_configure.yml

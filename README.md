@@ -146,6 +146,21 @@ together.
 
    After that, the job template **AAP - Configure from Git** applies changes to
    `aap_config/` the same way. A pull request is then the change request for AAP too.
+
+   > **Every run of this job changes the configuration of the platform.** It makes AAP
+   > match what is in Git *now*, on the branch of the project. Its guard is off, so it
+   > updates existing objects without stopping. A change that someone made by hand in
+   > the AAP UI is overwritten.
+   >
+   > Before you run it, check:
+   > - **What changed in `aap_config/`** since the last run (`git log` / `git diff`, or
+   >   the pull request). Was it reviewed?
+   > - **Which branch and commit the project has synced.** Is that the one you mean?
+   > - **Whether anyone changed these objects by hand in AAP.** Move those changes into
+   >   `aap_config/` first, or they are lost.
+   > - **Whether jobs are running** that use the templates or credentials you change.
+   > - **That the platform owner knows about it**, if the change touches shared objects
+   >   (credential types, execution environments, credentials).
 4. **Try it in check mode.** Every job template asks for the job type. Run
    *Windows - Health check*, *Windows - Patch* or *Windows - Certificates* in check
    mode against a test server first.

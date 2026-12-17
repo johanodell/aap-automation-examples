@@ -19,6 +19,11 @@
 # The job template "AAP - Configure from Git" sets it, because it runs after the first
 # run, when the objects are this repository's own.
 #
+# Every run of that job changes the platform too: AAP is made to match the synced
+# commit, and changes made by hand in the AAP UI are overwritten. Before you run it,
+# check what changed in aap_config/ (reviewed?), which commit the project synced,
+# and whether jobs are running that use what you change.
+#
 # First run, from a laptop:
 #   cp aap_config/vault.yml.example aap_config/vault.yml   # fill in, then
 #   ansible-vault encrypt aap_config/vault.yml
