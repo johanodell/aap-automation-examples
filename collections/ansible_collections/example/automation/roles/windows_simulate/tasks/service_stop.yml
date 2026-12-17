@@ -1,0 +1,9 @@
+---
+- name: Service stop - stop the service
+  ansible.windows.win_service:
+    name: "{{ windows_simulate_service }}"
+    state: stopped
+
+- name: Service stop - show it
+  ansible.builtin.debug:
+    msg: "FAILURE SIMULATED: {{ windows_simulate_service }} stopped on {{ inventory_hostname }}"

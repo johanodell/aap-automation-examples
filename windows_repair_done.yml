@@ -1,0 +1,18 @@
+---
+# Success node of the self-healing workflows: resolve the ServiceNow incidents an
+# earlier failure left open, and the incident and case of an approved storm.
+#
+# Extra vars:  repair_done (artifact of the repair jobs), storm_key (from the triage)
+# Credentials: ServiceNow; optional Elastic Kibana
+- name: Repair done
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Resolve incidents
+      ansible.builtin.include_role:
+        name: example.automation.repair_outcome
+        tasks_from: done
+      vars:
+        repair_outcome_done: "{{ repair_done | default({}) }}"
+        repair_outcome_storm_key: "{{ storm_key | default('') }}"

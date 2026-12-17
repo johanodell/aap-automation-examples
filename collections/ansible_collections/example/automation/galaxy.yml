@@ -1,0 +1,15 @@
+---
+namespace: example
+name: automation
+version: 0.1.0
+readme: README.md
+authors:
+  - Your team <automation@example.com>
+description: >-
+  Roles for event-driven operations, Windows and RHEL operations, RHEL security and
+  post-quantum readiness, used by the playbooks of this project.
+license:
+  - GPL-3.0-or-later
+tags: [windows, linux, eda, operations, security]
+dependencies: {}
+repository: https://example.com/your-org/aap-automation-examples

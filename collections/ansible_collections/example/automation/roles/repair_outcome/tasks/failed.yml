@@ -1,0 +1,35 @@
+---
+# Failure step of a self-healing workflow: one ServiceNow incident per problem, then
+# FAIL on purpose so the workflow ends red. The notification template of the job sends
+# slack_text to Slack. Kibana repeats the alert while the problem stays, so the
+# repair is tried again: an incident that is open already is not written to again.
+- name: Failed - one incident per problem
+  ansible.builtin.include_tasks: failed_problem.yml
+  loop: "{{ __repair_outcome_problems }}"
+  loop_control:
+    loop_var: __repair_outcome_problem
+    label: "{{ __repair_outcome_problem.key }}"
+
+- name: Failed - resolve the incidents of servers that were repaired in the same run
+  ansible.builtin.include_role:
+    name: example.automation.itsm_incident
+  loop: >-
+    {{ repair_outcome_done | list | difference(__repair_outcome_problems | map(attribute='key') | list) }}
+  loop_control:
+    loop_var: __repair_outcome_key
+  vars:
+    itsm_incident_key: "repair/{{ __repair_outcome_key }}"
+    itsm_incident_state: resolved
+    itsm_incident_close_notes: Repaired and verified by Ansible.
+    itsm_incident_note: Repaired and verified by Ansible.
+
+- name: Failed - text for Slack
+  ansible.builtin.set_stats:
+    data:
+      slack_text: >-
+        :x: *Repair failed, a person is needed* | {{ __repair_outcome_links | join(' | ') }}
+        {{- (' | <' ~ __repair_outcome_workflow_url ~ '|AAP workflow>') if __repair_outcome_workflow_url else '' }}
+
+- name: Failed - show the links and fail the workflow
+  ansible.builtin.fail:
+    msg: "{{ __repair_outcome_lines + (['AAP workflow: ' ~ __repair_outcome_workflow_url] if __repair_outcome_workflow_url else []) }}"

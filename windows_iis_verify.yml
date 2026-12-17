@@ -1,0 +1,14 @@
+---
+# Last node of the workflow "Windows - IIS self-healing": the site answers on
+# HTTP and HTTPS. Closes the Elastic case.
+#
+# Survey:      vm_name
+# Credentials: Windows machine credential; optional Elastic Kibana
+- name: Verify IIS
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Verify IIS
+      ansible.builtin.include_role:
+        name: example.automation.windows_iis
+        tasks_from: verify

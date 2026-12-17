@@ -1,0 +1,43 @@
+---
+__elastic_case_kb: "{{ elastic_case_kibana_url | regex_replace('/+$', '') }}"
+__elastic_case_tag: "ansible-key:{{ elastic_case_key }}"
+__elastic_case_my_alerts: >-
+  {{ elastic_case_alerts | selectattr('host', 'defined')
+     | selectattr('host', 'match', '(?i)' ~ inventory_hostname ~ '([.]|$)') | list }}
+__elastic_case_alert: "{{ __elastic_case_my_alerts[0] | default({}) }}"
+__elastic_case_create: >-
+  {{ elastic_case_create == 'always' or (elastic_case_create == 'from_alert' and __elastic_case_alert | length > 0) }}
+__elastic_case_status: "{{ '' if elastic_case_status == 'closed' and not elastic_case_allow_close | bool else elastic_case_status }}"
+__elastic_case_app:
+  observability: /app/observability/cases
+  securitySolution: /app/security/cases
+  cases: /app/management/insightsAndAlerting/cases
+
+# Markdown link to this job (and its workflow), added to every comment
+__elastic_case_aap: "{{ elastic_case_aap_url | regex_replace('/+$', '') }}"
+__elastic_case_job_link: >-
+  {%- if awx_job_id is defined -%}
+  {{ ('[job ' ~ awx_job_id ~ '](' ~ __elastic_case_aap ~ '/execution/jobs/playbook/' ~ awx_job_id ~ '/output)')
+     if __elastic_case_aap else ('job ' ~ awx_job_id) }}
+  {%- if awx_workflow_job_id is defined -%}
+  {{ ' in ' ~ (('[workflow ' ~ awx_workflow_job_id ~ '](' ~ __elastic_case_aap ~ '/execution/jobs/workflow/'
+                 ~ awx_workflow_job_id ~ '/output)') if __elastic_case_aap else ('workflow ' ~ awx_workflow_job_id)) }}
+  {%- endif -%}
+  {%- else -%}ansible-playbook{%- endif -%}
+__elastic_case_comment: |-
+  {{ elastic_case_comment }}
+  {% if elastic_case_status == 'closed' %}
+
+  {{ 'Case closed automatically.' if elastic_case_allow_close | bool else 'Left in progress for a person to close.' }}
+  {% endif %}
+
+  _{{ __elastic_case_job_link }}_
+__elastic_case_full_description: |-
+  {{ elastic_case_description }}
+  {% if __elastic_case_alert %}
+
+  Elastic alert **{{ __elastic_case_alert.rule | default('') }}**:
+  {% for k, v in __elastic_case_alert.items() if k not in ['rule', 'rule_id', 'alert_uuid', 'alert_index'] -%}
+  {{ k }} `{{ v }}`{{ ', ' if not loop.last else '.' }}
+  {%- endfor %}
+  {% endif %}

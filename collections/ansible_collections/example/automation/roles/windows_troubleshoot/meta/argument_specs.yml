@@ -1,0 +1,51 @@
+---
+argument_specs:
+  main:
+    short_description: Read-only troubleshooting of a Windows server when users complain but nothing alerted
+    description:
+      - Checks from outside (web page, ports), on the server (load, disks, services, event log,
+        IIS, certificates), dependencies from the server (DC, DNS, time, trust) and recent
+        changes, and whether the Elastic agent reports.
+      - Writes red, yellow and green findings to the job output and an Elastic case.
+      - Changes nothing on the server.
+    options:
+      windows_troubleshoot_complaint:
+        type: str
+        default: ""
+        description: What users report.
+      windows_troubleshoot_lookback_hours:
+        type: int
+        default: 4
+        description: How far back to look in logs.
+      windows_troubleshoot_check_url:
+        type: str
+        default: ""
+        description: Page to test from outside. Empty is the server's own site when IIS runs.
+      windows_troubleshoot_case_id:
+        type: str
+        default: ""
+        description: Elastic case to write to. Empty is the open troubleshooting case of the server, or a new one.
+      windows_troubleshoot_dependencies:
+        type: list
+        elements: dict
+        default: []
+        description: Extra dependencies tested from the server, C([{name, port, what}]).
+      windows_troubleshoot_extra_ports:
+        type: list
+        elements: int
+        default: []
+        description: Extra ports tested from outside.
+      windows_troubleshoot_ignore_services:
+        type: list
+        elements: str
+        description: Automatic services that may be stopped.
+      windows_troubleshoot_kibana_url:
+        type: str
+        description: Kibana URL for the Fleet check. Defaults to C(elastic_kibana_url).
+      windows_troubleshoot_api_key:
+        type: str
+        no_log: true
+        description: Kibana API key. Defaults to C(elastic_api_key).
+      windows_troubleshoot_ca_path:
+        type: str
+        description: CA file for Kibana. Defaults to C(elastic_ca_path).

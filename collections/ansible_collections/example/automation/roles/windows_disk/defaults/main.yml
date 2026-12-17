@@ -1,0 +1,23 @@
+---
+windows_disk_drive: "C:"
+
+# cleanup: what counts as safe to delete, and when it is enough
+windows_disk_cleanup_min_age_days: 7
+windows_disk_iis_log_days: 30
+windows_disk_target_free_pct: 10
+
+# expand: where the VM runs. Only openshift_virtualization is implemented; add a task
+# file expand_<provider>.yml for VMware, Hyper-V or a cloud.
+windows_disk_provider: openshift_virtualization
+windows_disk_vm_name: "{{ inventory_hostname }}"
+windows_disk_vm_namespace: windows-vms
+windows_disk_pvc: ""
+windows_disk_target_used_pct: 75
+# grows on its own up to +50 % and up to 150 GiB; above that a person approves
+windows_disk_auto_max_growth_pct: 50
+windows_disk_auto_max_gib: 150
+# never larger, approved or not
+windows_disk_max_gib: 500
+windows_disk_expand_approved: false
+# plan only: succeed when an approval is what is missing (step before the approval)
+windows_disk_approval_check: false

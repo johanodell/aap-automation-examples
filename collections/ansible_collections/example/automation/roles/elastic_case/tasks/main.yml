@@ -1,0 +1,109 @@
+---
+# Keep an Elastic (Kibana) case up to date. Never fails the play: if Kibana does not
+# answer, a warning is shown and the automation goes on. Writes nothing in check mode.
+- name: Elastic case
+  when:
+    - elastic_case_kibana_url | length > 0
+    - not ansible_check_mode
+  delegate_to: localhost
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "ApiKey {{ elastic_case_api_key }}"
+        kbn-xsrf: "true"
+      ca_path: "{{ elastic_case_ca_path | default(omit, true) }}"
+      body_format: json
+      timeout: 30
+  block:
+    - name: Elastic case - read the given case
+      when: elastic_case_id | length > 0
+      ansible.builtin.uri:
+        url: "{{ __elastic_case_kb }}/api/cases/{{ elastic_case_id | trim }}"
+      register: __elastic_case_given
+      no_log: true
+
+    - name: Elastic case - find the open case
+      when: elastic_case_id | length == 0
+      ansible.builtin.uri:
+        url: >-
+          {{ __elastic_case_kb }}/api/cases/_find?owner={{ elastic_case_owner }}&tags={{ __elastic_case_tag | urlencode
+          }}&sortField=createdAt&sortOrder=desc&perPage=20
+      register: __elastic_case_found
+      no_log: true
+
+    - name: Elastic case - remember it
+      ansible.builtin.set_fact:
+        elastic_case_result: >-
+          {{ __elastic_case_given.json if __elastic_case_given is not skipped
+             else (__elastic_case_found.json.cases | default([]) | rejectattr('status', 'eq', 'closed') | first | default({})) }}
+
+    - name: Elastic case - create one
+      when:
+        - elastic_case_result | length == 0
+        - __elastic_case_create | bool
+      ansible.builtin.uri:
+        url: "{{ __elastic_case_kb }}/api/cases"
+        method: POST
+        body:
+          title: "{{ elastic_case_title }}"
+          description: "{{ __elastic_case_full_description }}"
+          tags: "{{ (elastic_case_tags + [__elastic_case_tag]) | unique }}"
+          severity: "{{ elastic_case_severity }}"
+          owner: "{{ elastic_case_owner }}"
+          connector: {id: none, name: none, type: .none, fields: null}
+          settings: {syncAlerts: false}
+      register: __elastic_case_created
+      changed_when: true
+      no_log: true
+
+    - name: Elastic case - remember the new case
+      when: __elastic_case_created is not skipped
+      ansible.builtin.set_fact:
+        elastic_case_result: "{{ __elastic_case_created.json }}"
+
+    - name: Elastic case - none open, nothing to update
+      when: elastic_case_result | length == 0
+      ansible.builtin.debug:
+        msg: "No open Elastic case for {{ elastic_case_key }} - nothing written"
+
+    - name: Elastic case - write the update
+      when: elastic_case_result | length > 0
+      ansible.builtin.include_tasks: update.yml
+
+  rescue:
+    # the automation must not depend on Elastic: the error is shown, not raised
+    - name: Elastic case - could not be updated
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: Elastic case for {{ elastic_case_key }} not updated:
+          {{ ansible_failed_result.json.message | default(ansible_failed_result.msg | default('')) }}
+
+    - name: Elastic case - nothing written
+      ansible.builtin.set_fact:
+        elastic_case_result: {}
+
+# open = automation gave up. The failure step of the workflow makes a ServiceNow
+# incident of it (role repair_outcome, entry point failed).
+- name: Elastic case - a person is needed, publish it for the workflow
+  when:
+    - elastic_case_status == 'open'
+    - not ansible_check_mode
+  ansible.builtin.set_stats:
+    data:
+      repair_failed: >-
+        {{ {elastic_case_key: {'key': elastic_case_key, 'title': elastic_case_title,
+                               'error': elastic_case_comment | replace('**', '') | replace('`', '') | trim,
+                               'case_url': (elastic_case_result | default({})).url | default('')}} }}
+
+# closed = repaired and verified. The success step of the workflow resolves what an
+# earlier failure left open in ServiceNow (role repair_outcome, entry point done).
+- name: Elastic case - repaired, publish it for the workflow
+  when:
+    - elastic_case_status == 'closed'
+    - not ansible_check_mode
+  ansible.builtin.set_stats:
+    data:
+      repair_done: "{{ {elastic_case_key: true} }}"

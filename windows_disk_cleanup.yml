@@ -1,0 +1,17 @@
+---
+# Free space on a full Windows drive. First node of the workflow
+# "Windows - disk self-healing"; when it is not enough the workflow grows the disk.
+# Check mode shows what would be removed.
+#
+# Survey:      vm_name, disk_drive (default C:)
+# Credentials: Windows machine credential; optional Elastic Kibana
+- name: Clean up a full disk
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Clean up
+      ansible.builtin.include_role:
+        name: example.automation.windows_disk
+        tasks_from: cleanup
+      vars:
+        windows_disk_drive: "{{ disk_drive | default('C:') }}"

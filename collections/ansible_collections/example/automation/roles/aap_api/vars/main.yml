@@ -1,0 +1,10 @@
+---
+__aap_api_url: "{{ aap_api_host | regex_replace('/+(api/.*)?$', '') }}/api/controller/v2"
+__aap_api_headers:
+  Authorization: >-
+    {{ 'Bearer ' ~ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN')
+       if lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') else
+       'Basic ' ~ ((lookup('ansible.builtin.env', 'CONTROLLER_USERNAME') ~ ':'
+                    ~ lookup('ansible.builtin.env', 'CONTROLLER_PASSWORD')) | b64encode) }}
+__aap_api_active_states: [new, pending, waiting, running]
+__aap_api_now: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(now().timestamp() | int, utc=true) }}"

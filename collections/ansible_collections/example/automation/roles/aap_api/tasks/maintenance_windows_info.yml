@@ -1,0 +1,25 @@
+---
+# Out: aap_api_maintenance_windows {host: {maintenance_until, maintenance_reason, ...}}
+# for the windows that are open now
+- name: Maintenance windows info - check the connection
+  ansible.builtin.include_tasks: connection.yml
+
+- name: Maintenance windows info - read the inventory
+  ansible.builtin.uri:
+    url: "{{ __aap_api_url }}/hosts/?inventory__name={{ aap_api_maintenance_inventory | urlencode }}&page_size=200"
+    headers: "{{ __aap_api_headers }}"
+    validate_certs: "{{ aap_api_verify_ssl }}"
+  register: __aap_api_windows
+  check_mode: false
+
+- name: Maintenance windows info - the open windows
+  ansible.builtin.set_fact:
+    aap_api_maintenance_windows: >-
+      {%- set out = {} -%}
+      {%- for h in __aap_api_windows.json.results -%}
+      {%-   set v = h.variables | default('{}', true) | from_yaml -%}
+      {%-   if v is mapping and v.maintenance_until | default('') > __aap_api_now -%}
+      {%-     set _ = out.update({h.name | lower: v}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}

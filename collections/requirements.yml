@@ -1,0 +1,11 @@
+---
+# Collections the playbooks and the example.automation roles need. In Ansible
+# Automation Platform, list Automation Hub before Galaxy in the organization's Galaxy
+# credentials so the certified versions are used.
+collections:
+  - name: ansible.windows
+  - name: ansible.posix
+  - name: microsoft.ad
+  - name: microsoft.iis
+  - name: servicenow.itsm
+  - name: kubernetes.core

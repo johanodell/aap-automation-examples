@@ -1,0 +1,12 @@
+---
+__windows_service_restart_case:
+  elastic_case_key: "{{ inventory_hostname }}/{{ windows_service_restart_name }}"
+  elastic_case_title: "{{ inventory_hostname }}: service {{ windows_service_restart_name }} stopped"
+  elastic_case_description: >-
+    The service `{{ windows_service_restart_name }}` on `{{ inventory_hostname }}` stopped.
+    Created by Event-Driven Ansible, which restarts approved services automatically and
+    writes the result here.
+  elastic_case_tags: [windows, ansible, "host:{{ inventory_hostname }}", "service:{{ windows_service_restart_name }}"]
+__windows_service_restart_error: >-
+  {{ ansible_failed_result.msg
+     | default(ansible_failed_result.error | default([]) | map(attribute='exception.message') | first | default('unknown error')) }}

@@ -1,0 +1,77 @@
+---
+# First step of the storm workflow: one ServiceNow incident, one Elastic case and the
+# links for Slack. AAP's own approval notification cannot carry links, a job's
+# notification can: it reads job.artifacts.slack_text.
+- name: Check the input
+  ansible.builtin.assert:
+    that:
+      - alert_storm_servers | length > 0
+      - alert_storm_symptom | length > 0
+    fail_msg: alert_storm_servers and alert_storm_symptom are needed
+    quiet: true
+
+- name: Write one ServiceNow incident
+  ansible.builtin.include_role:
+    name: example.automation.itsm_incident
+  vars:
+    itsm_incident_key: "storm/{{ alert_storm_symptom }}"
+    itsm_incident_create: true
+    itsm_incident_impact: high
+    itsm_incident_urgency: high
+    itsm_incident_title: "{{ __alert_storm_title }}"
+    itsm_incident_description: |-
+      Servers: {{ alert_storm_servers | join(', ') }}
+      {{ __alert_storm_why }}
+    itsm_incident_note: >-
+      Waiting for a decision in Ansible Automation Platform{{ (': ' ~ __alert_storm_decide_url) if __alert_storm_decide_url else '' }}.
+      Approve repairs all servers; deny opens a maintenance window while a person looks for the cause.
+
+- name: Write one Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "storm/{{ alert_storm_symptom }}"
+    elastic_case_create: always
+    elastic_case_alerts: []
+    elastic_case_title: "{{ __alert_storm_title }}"
+    elastic_case_description: "{{ __alert_storm_why }}"
+    elastic_case_tags: >-
+      {{ ['windows', 'ansible', 'alert-storm', 'symptom:' ~ alert_storm_symptom]
+         + ([itsm_incident_result.number] if itsm_incident_result | default({}) else []) }}
+    elastic_case_severity: critical
+    elastic_case_status: in-progress
+    elastic_case_comment: |-
+      **{{ __alert_storm_title }}**
+
+      | Server | State | Alert time |
+      |---|---|---|
+      {% for a in alert_storm_alerts %}
+      | {{ a.host }} | {{ a.state | default(a.used_pct | default('')) }} | {{ a['@timestamp'] | default('') }} |
+      {% endfor %}
+
+      {% if itsm_incident_result | default({}) %}
+      **ServiceNow:** [{{ itsm_incident_result.number }}]({{ itsm_incident_result.url }})
+      {% endif %}
+      **Decide in AAP:** {{ ('[approve or deny](' ~ __alert_storm_decide_url ~ ')') if __alert_storm_decide_url
+                            else 'the storm workflow' }}. Approve repairs all of them; deny opens a maintenance
+      window so a person can look for the cause.
+
+- name: Publish the links for Slack
+  ansible.builtin.set_stats:
+    data:
+      slack_text: >-
+        :rotating_light: *{{ __alert_storm_title }}* ({{ alert_storm_servers | join(', ') }})
+        {{- (' | ServiceNow: <' ~ itsm_incident_result.url ~ '|' ~ itsm_incident_result.number ~ '>')
+            if itsm_incident_result | default({}) else '' }}
+        {{- (' | <' ~ elastic_case_result.url ~ '|Elastic case>') if (elastic_case_result | default({})).url is defined else '' }}
+        {{- (' | Decide in AAP: <' ~ __alert_storm_decide_url ~ '|approve or deny>') if __alert_storm_decide_url else '' }}
+
+- name: Show the links
+  ansible.builtin.debug:
+    msg:
+      - "{{ __alert_storm_title }}: {{ alert_storm_servers | join(', ') }}"
+      - >-
+        ServiceNow:   {{ (itsm_incident_result.number ~ '  ' ~ itsm_incident_result.url)
+        if itsm_incident_result | default({}) else 'no incident' }}
+      - "Elastic case: {{ (elastic_case_result | default({})).url | default('no case') }}"
+      - "Decide:       {{ __alert_storm_decide_url or 'approve or deny the workflow in AAP' }}"

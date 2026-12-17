@@ -1,0 +1,85 @@
+---
+# Start W3SVC, the application pool and the site when they are stopped, then check
+# HTTP and HTTPS. An expired certificate is not fixed by a restart: that needs the
+# certificate lifecycle, so it fails with a clear message.
+- name: Remediate
+  block:
+    - name: Remediate - start IIS
+      ansible.windows.win_service:
+        name: W3SVC
+        state: started
+      register: __windows_iis_started_service
+
+    # a stopped application pool or site also takes the page down
+    - name: Remediate - start the application pool
+      microsoft.iis.web_app_pool:
+        name: "{{ windows_iis_app_pool }}"
+        state: started
+      register: __windows_iis_started_pool
+
+    - name: Remediate - start the website
+      microsoft.iis.website:
+        name: "{{ windows_iis_site }}"
+        state: started
+      register: __windows_iis_started_site
+
+    - name: Remediate - check HTTP on localhost
+      ansible.windows.win_uri:
+        url: http://localhost/
+        status_code: 200
+      register: __windows_iis_http
+      retries: 5
+      delay: 3
+      until: __windows_iis_http is succeeded
+      when: not ansible_check_mode
+
+    - name: Remediate - check HTTPS and the certificate
+      ansible.builtin.include_tasks: https_check.yml
+
+    - name: Remediate - HTTPS is healthy
+      ansible.builtin.assert:
+        that: windows_iis_https_ok | bool
+        fail_msg: >-
+          IIS runs, but HTTPS is not healthy: {{ __windows_iis_https_text }}.
+          Renew the certificate with the certificate job.
+        quiet: true
+
+  rescue:
+    - name: Remediate - write the failure to the Elastic case
+      ansible.builtin.include_role:
+        name: example.automation.elastic_case
+      vars:
+        elastic_case_key: "{{ __windows_iis_case_key }}"
+        elastic_case_title: "{{ __windows_iis_case_title }}"
+        elastic_case_status: open
+        elastic_case_comment: >-
+          **Repair failed** ({{ ansible_failed_task.name }}): {{ __windows_iis_error }}
+          The case stays open for a person.
+
+    - name: Remediate - fail the job
+      ansible.builtin.fail:
+        msg: "IIS on {{ inventory_hostname }}: {{ __windows_iis_error }}"
+
+- name: Remediate - write the repair to the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    __windows_iis_started: >-
+      {{ (['W3SVC'] if __windows_iis_started_service is changed else [])
+         + (['application pool ' ~ windows_iis_app_pool] if __windows_iis_started_pool is changed else [])
+         + (['website ' ~ windows_iis_site] if __windows_iis_started_site is changed else []) }}
+    elastic_case_key: "{{ __windows_iis_case_key }}"
+    elastic_case_title: "{{ __windows_iis_case_title }}"
+    elastic_case_status: in-progress
+    elastic_case_comment: >-
+      **Ansible repaired IIS**: started {{ __windows_iis_started | join(', ') if __windows_iis_started else 'nothing (already running)' }};
+      HTTP {{ __windows_iis_http.status_code | default('-') }}, HTTPS {{ __windows_iis_https_text }}.
+
+- name: Remediate - report
+  ansible.builtin.debug:
+    msg:
+      - >-
+        Started: service {{ __windows_iis_started_service is changed }}, app pool {{ __windows_iis_started_pool is changed }},
+        site {{ __windows_iis_started_site is changed }}
+      - "HTTP:  {{ __windows_iis_http.status_code | default('-') }}"
+      - "HTTPS: {{ __windows_iis_https_text }}"

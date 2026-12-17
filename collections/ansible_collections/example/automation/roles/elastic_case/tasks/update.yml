@@ -1,0 +1,62 @@
+---
+- name: Update - is the alert attached already?
+  when: __elastic_case_alert.alert_uuid | default('') | length > 0
+  ansible.builtin.uri:
+    url: "{{ __elastic_case_kb }}/api/cases/alerts/{{ __elastic_case_alert.alert_uuid }}?owner={{ elastic_case_owner }}"
+  register: __elastic_case_alert_cases
+  no_log: true
+
+- name: Update - attach the Elastic alert
+  when:
+    - __elastic_case_alert.alert_uuid | default('') | length > 0
+    - elastic_case_result.id not in (__elastic_case_alert_cases.json | default([]) | map(attribute='id'))
+  ansible.builtin.uri:
+    url: "{{ __elastic_case_kb }}/api/cases/{{ elastic_case_result.id }}/comments"
+    method: POST
+    body:
+      type: alert
+      alertId: "{{ __elastic_case_alert.alert_uuid }}"
+      index: "{{ __elastic_case_alert.alert_index | default('.alerts-stack.alerts-default') }}"
+      rule:
+        id: "{{ __elastic_case_alert.rule_id | default('') }}"
+        name: "{{ __elastic_case_alert.rule | default('') }}"
+      owner: "{{ elastic_case_owner }}"
+  changed_when: true
+  no_log: true
+
+- name: Update - add the comment
+  ansible.builtin.uri:
+    url: "{{ __elastic_case_kb }}/api/cases/{{ elastic_case_result.id }}/comments"
+    method: POST
+    body:
+      type: user
+      comment: "{{ __elastic_case_comment }}"
+      owner: "{{ elastic_case_owner }}"
+  register: __elastic_case_commented
+  changed_when: true
+  no_log: true
+
+- name: Update - set the status
+  when:
+    - __elastic_case_status | length > 0
+    - __elastic_case_commented.json.status != __elastic_case_status
+  ansible.builtin.uri:
+    url: "{{ __elastic_case_kb }}/api/cases"
+    method: PATCH
+    body:
+      cases:
+        - id: "{{ elastic_case_result.id }}"
+          version: "{{ __elastic_case_commented.json.version }}"
+          status: "{{ __elastic_case_status }}"
+  changed_when: true
+  no_log: true
+
+- name: Update - remember the link
+  ansible.builtin.set_fact:
+    elastic_case_result:
+      id: "{{ elastic_case_result.id }}"
+      url: "{{ __elastic_case_kb }}{{ __elastic_case_app[elastic_case_owner] }}/{{ elastic_case_result.id }}"
+
+- name: Update - link
+  ansible.builtin.debug:
+    msg: "Case {{ elastic_case_result.url }}{{ (' - ' ~ __elastic_case_status) if __elastic_case_status else '' }}"

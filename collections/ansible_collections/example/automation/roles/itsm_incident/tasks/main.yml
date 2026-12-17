@@ -1,0 +1,75 @@
+---
+# Keep a ServiceNow incident up to date. Never fails the play: if ServiceNow does not
+# answer, a warning is shown and the automation goes on. Writes nothing in check mode.
+- name: ServiceNow incident
+  when:
+    - itsm_incident_host | length > 0
+    - not ansible_check_mode
+  delegate_to: localhost
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  block:
+    - name: ServiceNow incident - find the open incident
+      servicenow.itsm.incident_info:
+        instance:
+          host: "{{ __itsm_incident_sn }}"
+        query:
+          - correlation_id: "= ansible:{{ itsm_incident_key }}"
+      register: __itsm_incident_found
+
+    - name: ServiceNow incident - create it
+      when:
+        - __itsm_incident_open | length == 0
+        - itsm_incident_create | bool
+      servicenow.itsm.incident:
+        instance:
+          host: "{{ __itsm_incident_sn }}"
+        state: "{{ itsm_incident_state | default('new', true) }}"
+        caller: "{{ lookup('ansible.builtin.env', 'SN_USERNAME') }}"
+        short_description: "{{ itsm_incident_title }}"
+        description: "{{ itsm_incident_description }}"
+        impact: "{{ itsm_incident_impact }}"
+        urgency: "{{ itsm_incident_urgency }}"
+        other:
+          correlation_id: "ansible:{{ itsm_incident_key }}"
+          work_notes: "{{ itsm_incident_note }}"
+      register: __itsm_incident_created
+
+    - name: ServiceNow incident - update it
+      when:
+        - __itsm_incident_open | length > 0
+        - itsm_incident_update | bool
+      servicenow.itsm.incident:
+        instance:
+          host: "{{ __itsm_incident_sn }}"
+        number: "{{ __itsm_incident_open[0].number }}"
+        state: "{{ itsm_incident_state | default(omit, true) }}"
+        close_code: "{{ itsm_incident_close_code if itsm_incident_state == 'resolved' else omit }}"
+        close_notes: "{{ itsm_incident_close_notes if itsm_incident_state == 'resolved' else omit }}"
+        other:
+          work_notes: "{{ itsm_incident_note }}"
+
+    - name: ServiceNow incident - remember it
+      ansible.builtin.set_fact:
+        itsm_incident_result: >-
+          {{ {'number': __itsm_incident_rec.number,
+              'url': __itsm_incident_sn ~ '/nav_to.do?uri=incident.do?sys_id=' ~ __itsm_incident_rec.sys_id}
+             if __itsm_incident_rec else {} }}
+      vars:
+        __itsm_incident_rec: "{{ __itsm_incident_open[0] if __itsm_incident_open else (__itsm_incident_created.record | default({})) }}"
+
+    - name: ServiceNow incident - result
+      ansible.builtin.debug:
+        msg: >-
+          {{ (itsm_incident_result.number ~ ' ' ~ itsm_incident_result.url) if itsm_incident_result
+             else 'No open incident for ' ~ itsm_incident_key ~ ' - nothing written' }}
+
+  rescue:
+    - name: ServiceNow incident - could not be updated
+      ansible.builtin.debug:
+        msg: "WARNING: ServiceNow incident for {{ itsm_incident_key }} not updated: {{ ansible_failed_result.msg | default('') }}"
+
+    - name: ServiceNow incident - nothing written
+      ansible.builtin.set_fact:
+        itsm_incident_result: {}

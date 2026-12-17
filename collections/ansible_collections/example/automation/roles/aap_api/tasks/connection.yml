@@ -1,0 +1,8 @@
+---
+- name: Connection - the AAP credential is attached
+  ansible.builtin.assert:
+    that: aap_api_host | length > 0
+    fail_msg: >-
+      No AAP API: attach the credential "Red Hat Ansible Automation Platform" to the
+      job template (or set aap_api_host and CONTROLLER_* in the environment)
+    quiet: true

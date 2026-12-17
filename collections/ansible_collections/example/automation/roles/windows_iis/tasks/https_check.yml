@@ -1,0 +1,39 @@
+---
+# HTTPS health. Sets windows_iis_https and windows_iis_https_ok.
+# A site without an HTTPS binding counts as ok. With a binding, HTTPS must answer 200
+# on the server's FQDN (so the name matches the certificate and the chain is validated)
+# and the certificate must have at least windows_iis_cert_min_days left.
+- name: HTTPS check - read the binding, the certificate and the answer
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      Import-Module WebAdministration
+      $binding = Get-ChildItem IIS:\SslBindings -ErrorAction SilentlyContinue |
+                 Where-Object Port -eq 443 | Select-Object -First 1
+      if (-not $binding) { return @{ Enabled = $false } }
+      $cert = Get-Item "Cert:\LocalMachine\My\$($binding.Thumbprint)" -ErrorAction SilentlyContinue
+      $fqdn = [System.Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName
+      $status = 0; $err = ''
+      try {
+        $status = [int](Invoke-WebRequest "https://$fqdn/" -UseBasicParsing -TimeoutSec 10).StatusCode
+      } catch { $err = $_.Exception.Message }
+      @{
+        Enabled  = $true
+        Url      = "https://$fqdn/"
+        Status   = $status
+        Error    = $err
+        Subject  = if ($cert) { $cert.Subject } else { 'certificate missing from the store' }
+        NotAfter = if ($cert) { $cert.NotAfter.ToString('s') } else { '' }
+        DaysLeft = if ($cert) { [int][math]::Floor(($cert.NotAfter - (Get-Date)).TotalDays) } else { -1 }
+      }
+  check_mode: false   # read-only
+  register: __windows_iis_https_raw
+
+- name: HTTPS check - evaluate
+  ansible.builtin.set_fact:
+    windows_iis_https: "{{ __windows_iis_https_raw.output[0] }}"
+    windows_iis_https_ok: >-
+      {{ not __windows_iis_https_raw.output[0].Enabled or
+         (__windows_iis_https_raw.output[0].Status == 200 and
+          __windows_iis_https_raw.output[0].DaysLeft >= windows_iis_cert_min_days | int) }}

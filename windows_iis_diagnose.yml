@@ -1,0 +1,14 @@
+---
+# Check IIS: service, HTTP and HTTPS. Fails when unhealthy, which sends the
+# workflow "Windows - IIS self-healing" to remediate.
+#
+# Survey:      vm_name
+# Credentials: Windows machine credential; optional Elastic Kibana
+- name: Diagnose IIS
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Diagnose IIS
+      ansible.builtin.include_role:
+        name: example.automation.windows_iis
+        tasks_from: diagnose

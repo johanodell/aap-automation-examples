@@ -1,0 +1,3 @@
+---
+- name: Simulate - run the chosen failure
+  ansible.builtin.include_tasks: "{{ windows_simulate_failure }}.yml"

@@ -1,0 +1,77 @@
+---
+argument_specs:
+  cleanup:
+    short_description: Free space on a Windows drive by removing files that are safe to delete
+    description:
+      - Removes temp files, the Windows Update download cache and error reports older than
+        C(windows_disk_cleanup_min_age_days), IIS logs older than C(windows_disk_iis_log_days)
+        and the recycle bin of the drive. Files in use stay.
+      - Fails when less than C(windows_disk_target_free_pct) is free afterwards.
+      - Sets C(windows_disk_cleanup_result) and writes it to the Elastic case C(<host>/disk <drive>).
+    options:
+      windows_disk_drive:
+        type: str
+        default: "C:"
+        description: Drive letter.
+      windows_disk_cleanup_min_age_days:
+        type: int
+        default: 7
+        description: Temp files, update cache and error reports older than this are removed.
+      windows_disk_iis_log_days:
+        type: int
+        default: 30
+        description: IIS logs older than this are removed.
+      windows_disk_target_free_pct:
+        type: int
+        default: 10
+        description: Enough free space after the cleanup.
+  expand:
+    short_description: Grow the virtual disk of a Windows VM and extend the drive, without a restart
+    description:
+      - Grows automatically within limits, above them only after an approval.
+      - Only C(openshift_virtualization) is implemented as provider.
+    options:
+      windows_disk_drive:
+        type: str
+        default: "C:"
+        description: Drive letter.
+      windows_disk_provider:
+        type: str
+        default: openshift_virtualization
+        choices: [openshift_virtualization]
+        description: Where the VM runs.
+      windows_disk_vm_name:
+        type: str
+        description: Name of the VM at the provider. Defaults to inventory_hostname.
+      windows_disk_vm_namespace:
+        type: str
+        default: windows-vms
+        description: Namespace of the VM (OpenShift Virtualization).
+      windows_disk_pvc:
+        type: str
+        default: ""
+        description: PVC of the drive, when it cannot be found by its size.
+      windows_disk_target_used_pct:
+        type: int
+        default: 75
+        description: Grow until the drive is at most this full.
+      windows_disk_auto_max_growth_pct:
+        type: int
+        default: 50
+        description: Grow without approval up to this many percent.
+      windows_disk_auto_max_gib:
+        type: int
+        default: 150
+        description: Grow without approval up to this size.
+      windows_disk_max_gib:
+        type: int
+        default: 500
+        description: Never larger, approved or not.
+      windows_disk_expand_approved:
+        type: bool
+        default: false
+        description: Set by the approval branch of the workflow.
+      windows_disk_approval_check:
+        type: bool
+        default: false
+        description: Plan only and succeed when an approval is what is missing.

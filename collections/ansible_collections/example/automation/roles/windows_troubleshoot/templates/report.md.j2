@@ -1,0 +1,62 @@
+{%- set s = __windows_troubleshoot_snap.output[0] -%}
+{%- set d = __windows_troubleshoot_deps.output[0] -%}
+### Troubleshooting `{{ inventory_hostname }}` · {{ now(utc=true).strftime('%Y-%m-%d %H:%M') }} UTC
+
+{% if windows_troubleshoot_complaint | length > 0 %}**Reported:** {{ windows_troubleshoot_complaint }}
+{% endif %}**Looked back:** {{ windows_troubleshoot_lookback_hours }} h · **Run by:** {{ awx_user_name | default('ansible-playbook') }} · read-only, nothing was changed
+
+{% for x in __windows_troubleshoot_findings %}
+- {{ x.line }}
+{% endfor %}
+
+#### Errors in the event log, last {{ windows_troubleshoot_lookback_hours }} h ({{ s.error_count }})
+{% for e in s.errors %}
+- **{{ e.count }}x** {{ e.log }} · {{ e.source }} {{ e.id }} · last {{ e.last }}: {{ e.text }}
+{% else %}
+- none
+{% endfor %}
+{% if s.iis_installed %}
+
+#### IIS
+{% for site in __windows_troubleshoot_sites.site | default([]) %}
+- Site **{{ site.name }}** {{ site.state | lower }}, pool {{ site.application_pool }}, {{ site.bindings | map(attribute='protocol') | zip(site.bindings | map(attribute='port')) | map('join', ':') | join(', ') }}
+{% endfor %}
+{% for p in __windows_troubleshoot_pools.app_pools | default([]) %}
+- Pool **{{ p.name }}** {{ p.attributes.state | default('?') | lower }}
+{% endfor %}
+{% for site in __windows_troubleshoot_iis_logs.output[0].sites | default([]) %}
+- Log {{ site.name }}: {{ site.requests }} requests, {{ site.errors }} 5xx{{ (' (' ~ site.top | join(', ') ~ ')') if site.top else '' }}
+{% endfor %}
+- HTTP.sys (HTTPERR): {{ __windows_troubleshoot_iis_logs.output[0].httperr.errors | default(0) }} 5xx{{ (' (' ~ __windows_troubleshoot_iis_logs.output[0].httperr.top | join(', ') ~ ')') if __windows_troubleshoot_iis_logs.output[0].httperr.top | default([]) else '' }}
+{% endif %}
+
+#### Dependencies, tested from the server
+{% for c in d.checks %}
+- {{ '✅' if c.result == 'open' else '❌' }} {{ c.what }} {{ c.name }}:{{ c.port }}{{ '' if c.result == 'open' else ' - ' ~ c.result }}
+{% endfor %}
+{% for n in d.dns %}
+- {{ '✅' if n.result == 'ok' else '❌' }} DNS {{ n.name }}{{ '' if n.result == 'ok' else ' - ' ~ n.result }}
+{% endfor %}
+{% if s.domain %}
+- {{ '✅' if d.secure_channel == 'ok' else '❌' }} Trust with the domain {{ s.domain }}{{ '' if d.secure_channel == 'ok' else ' - ' ~ d.secure_channel }}
+{% endif %}
+{% if d.time_offset_s is not none %}
+- Clock {{ d.time_offset_s }} s off {{ d.dc }}
+{% endif %}
+
+#### Changes
+- Running since {{ s.last_boot }} ({{ s.uptime_hours }} h)
+{% for e in s.restarts %}
+- {{ 'Unexpected shutdown' if e.id == 6008 else 'Restart' }} {{ e.time }}: {{ e.text }}
+{% endfor %}
+- Patches last 7 days: {{ s.patches | join(', ') if s.patches else 'none' }}
+- Software last 7 days: {{ s.software | join(', ') if s.software else 'none' }}
+
+#### Server
+- {{ s.os }}, CPU {{ s.cpu_pct }} %, memory {{ s.memory_used_pct }} %
+- Disks: {% for disk in s.disks %}{{ disk.drive }} {{ disk.used_pct }} % ({{ disk.free_gb }} GB free){{ ', ' if not loop.last else '' }}{% endfor %}
+
+- Most memory: {{ s.top_memory | join(', ') }}
+{% if __windows_troubleshoot_agent | default({}) %}
+- Elastic agent {{ __windows_troubleshoot_agent.status }}, version {{ __windows_troubleshoot_agent.agent.version | default('?') }}, last contact {{ __windows_troubleshoot_agent.last_checkin }}
+{% endif %}

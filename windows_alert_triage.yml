@@ -1,0 +1,20 @@
+---
+# Alert triage: Event-Driven Ansible (extensions/eda/rulebooks/windows_alerts.yml)
+# starts this job with the alerts of the last 30 seconds. It decides per server and
+# symptom before any self-healing starts: ignore, suppress (maintenance window), wait
+# (repair in progress or storm held), repair, or storm (ask a person).
+#
+# Extra vars:  eda_alerts       from the rulebook
+#              triage_approved  true from the storm workflow after the approval
+# Credentials: Red Hat Ansible Automation Platform; optional Elastic Kibana, ServiceNow
+- name: Alert triage
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Triage the alerts
+      ansible.builtin.include_role:
+        name: example.automation.alert_triage
+      vars:
+        alert_triage_alerts: "{{ eda_alerts | default([]) }}"
+        alert_triage_approved: "{{ triage_approved | default(false) }}"

@@ -1,0 +1,15 @@
+---
+- name: Restore - start the services again
+  ansible.windows.win_service:
+    name: "{{ item }}"
+    state: started
+  loop: "{{ ['W3SVC', windows_simulate_service] | unique }}"
+  failed_when: false   # a service that is not installed is fine
+
+- name: Restore - remove the fill files
+  ansible.windows.win_file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - C:\Windows\Temp\simulated-disk-fill.bin
+    - C:\SimulatedDiskFill

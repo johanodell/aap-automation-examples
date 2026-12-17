@@ -1,0 +1,14 @@
+---
+# Connection: from the ServiceNow credential (environment SN_HOST, SN_USERNAME,
+# SN_PASSWORD), read by the servicenow.itsm modules. Without a host the role does nothing.
+itsm_incident_host: "{{ lookup('ansible.builtin.env', 'SN_HOST') }}"
+
+itsm_incident_create: false
+itsm_incident_update: true
+itsm_incident_state: ""
+itsm_incident_close_code: Solution provided
+itsm_incident_close_notes: Resolved by Ansible.
+itsm_incident_title: "{{ itsm_incident_key }}"
+itsm_incident_description: ""
+itsm_incident_impact: medium
+itsm_incident_urgency: medium

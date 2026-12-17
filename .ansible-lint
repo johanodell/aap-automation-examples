@@ -1,0 +1,13 @@
+---
+profile: production
+offline: true
+
+exclude_paths:
+  - .github/
+  - .devcontainer/
+  - .logs/
+
+# Playbooks take their hosts from a survey (vm_name). Give the syntax check a value
+# so it can parse them; nothing is run.
+extra_vars:
+  vm_name: localhost

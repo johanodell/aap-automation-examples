@@ -1,0 +1,6 @@
+---
+# Only these services may be restarted, by hand or by Event-Driven Ansible
+windows_service_restart_allowed:
+  - W32Time
+  - Spooler
+  - W3SVC

@@ -1,0 +1,52 @@
+---
+# Last step of the self-healing workflow: the site answers on HTTP and HTTPS.
+# Healthy closes the Elastic case, unhealthy sets it open for a person.
+- name: Verify
+  block:
+    - name: Verify - check HTTP on localhost
+      ansible.windows.win_uri:
+        url: http://localhost/
+        status_code: 200
+      register: __windows_iis_http
+
+    - name: Verify - check HTTPS and the certificate
+      ansible.builtin.include_tasks: https_check.yml
+
+    - name: Verify - HTTPS is healthy
+      ansible.builtin.assert:
+        that: windows_iis_https_ok | bool
+        fail_msg: "HTTPS is not healthy: {{ __windows_iis_https_text }}"
+        quiet: true
+
+  rescue:
+    - name: Verify - write the failure to the Elastic case
+      ansible.builtin.include_role:
+        name: example.automation.elastic_case
+      vars:
+        elastic_case_key: "{{ __windows_iis_case_key }}"
+        elastic_case_title: "{{ __windows_iis_case_title }}"
+        elastic_case_status: open
+        elastic_case_comment: >-
+          **Verification failed** after the repair: {{ __windows_iis_error }}
+          The case stays open for a person.
+
+    - name: Verify - fail the job
+      ansible.builtin.fail:
+        msg: "IIS on {{ inventory_hostname }}: {{ __windows_iis_error }}"
+
+- name: Verify - close the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ __windows_iis_case_key }}"
+    elastic_case_status: closed
+    elastic_case_comment: >-
+      **Resolved by Ansible**: the site on `{{ inventory_hostname }}` answers again -
+      HTTP {{ __windows_iis_http.status_code | default('-') }}, HTTPS {{ __windows_iis_https_text }}.
+
+- name: Verify - report
+  ansible.builtin.debug:
+    msg:
+      - "HTTP:   {{ __windows_iis_http.status_code | default('-') }}"
+      - "HTTPS:  {{ __windows_iis_https_text }}"
+      - "Result: HEALTHY"

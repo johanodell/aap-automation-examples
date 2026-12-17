@@ -1,0 +1,15 @@
+---
+__windows_disk_drive: "{{ (windows_disk_drive | string | upper | regex_replace('[:\\\\]+$', ''))[:1] ~ ':' }}"
+__windows_disk_gib: 1073741824
+__windows_disk_units: {Ki: 1024, Mi: 1048576, Gi: 1073741824, Ti: 1099511627776, "": 1}
+__windows_disk_case_key: "{{ inventory_hostname }}/disk {{ __windows_disk_drive }}"
+__windows_disk_case_title: "{{ inventory_hostname }}: disk {{ __windows_disk_drive }} almost full"
+__windows_disk_case_description: >-
+  `{{ __windows_disk_drive }}` on `{{ inventory_hostname }}` is almost full. Created by
+  Event-Driven Ansible: the disk self-healing workflow cleans up first and grows the disk
+  when that is not enough (above the automatic limit after an approval in AAP). Each step
+  is written here.
+__windows_disk_case_tags: [windows, ansible, disk, "host:{{ inventory_hostname }}", "disk:{{ __windows_disk_drive }}"]
+__windows_disk_error: >-
+  {{ ansible_failed_result.msg
+     | default(ansible_failed_result.error | default([]) | map(attribute='exception.message') | first | default('unknown error')) }}

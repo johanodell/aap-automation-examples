@@ -1,0 +1,106 @@
+---
+# The VM runs on OpenShift Virtualization: grow its PVC. KubeVirt passes the new size
+# to the running VM (feature gate ExpandDisks), the StorageClass must allow volume
+# expansion. The PVC of the drive is the VM volume whose PVC has exactly the size
+# Windows reports (block volumes); C: falls back to the volume "rootdisk". When that is
+# not clear, set windows_disk_pvc.
+# Needs an OpenShift or Kubernetes bearer token credential in AAP.
+- name: OpenShift Virtualization - read the VM and its PVCs
+  delegate_to: localhost
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  block:
+    - name: OpenShift Virtualization - find the VM
+      kubernetes.core.k8s_info:
+        api_version: kubevirt.io/v1
+        kind: VirtualMachine
+        name: "{{ windows_disk_vm_name }}"
+        namespace: "{{ windows_disk_vm_namespace }}"
+      register: __windows_disk_vm
+      failed_when: __windows_disk_vm.resources | length != 1
+
+    - name: OpenShift Virtualization - read the PVCs in the namespace
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: PersistentVolumeClaim
+        namespace: "{{ windows_disk_vm_namespace }}"
+      register: __windows_disk_pvcs
+
+- name: OpenShift Virtualization - find the PVC of the drive
+  ansible.builtin.set_fact:
+    __windows_disk_claims: >-
+      {%- set ns = namespace(by_size=[], root='') -%}
+      {%- for v in __windows_disk_vm.resources[0].spec.template.spec.volumes -%}
+      {%-   set c = v.dataVolume.name if v.dataVolume is defined
+              else (v.persistentVolumeClaim.claimName if v.persistentVolumeClaim is defined else '') -%}
+      {%-   if c and v.name == 'rootdisk' -%}{%- set ns.root = c -%}{%- endif -%}
+      {%-   for p in __windows_disk_pvcs.resources if c and p.metadata.name == c and p.status.capacity.storage is defined -%}
+      {%-     set m = p.status.capacity.storage | string | regex_search('^([0-9.]+)([KMGT]i)?$', '\\1', '\\2') -%}
+      {%-     if m and ((m[0] | float) * __windows_disk_units[m[1] | default('', true)]) | int
+                       == __windows_disk_before.result.DiskBytes | int -%}
+      {%-       set ns.by_size = ns.by_size + [c] -%}
+      {%-     endif -%}
+      {%-   endfor -%}
+      {%- endfor -%}
+      {{ {'by_size': ns.by_size, 'root': ns.root} }}
+
+- name: OpenShift Virtualization - decide the PVC
+  ansible.builtin.set_fact:
+    __windows_disk_claim: >-
+      {{ windows_disk_pvc if windows_disk_pvc | length > 0
+         else __windows_disk_claims.by_size[0] if __windows_disk_claims.by_size | length == 1
+         else __windows_disk_claims.root if __windows_disk_drive == 'C:'
+         else '' }}
+
+- name: OpenShift Virtualization - the PVC is known
+  ansible.builtin.assert:
+    that: __windows_disk_claim | length > 0
+    fail_msg: >-
+      Cannot tell which PVC of {{ windows_disk_vm_name }} holds {{ __windows_disk_drive }}
+      ({{ __windows_disk_claims.by_size | join(', ') or 'none' }} match the size) - run again with windows_disk_pvc=<name>
+    quiet: true
+
+- name: OpenShift Virtualization - the current size
+  ansible.builtin.set_fact:
+    windows_disk_current_gib: >-
+      {%- set p = __windows_disk_pvcs.resources | selectattr('metadata.name', 'eq', __windows_disk_claim) | first -%}
+      {%- set m = p.spec.resources.requests.storage | string | regex_search('^([0-9.]+)([KMGT]i)?$', '\\1', '\\2') -%}
+      {{ ((m[0] | float) * __windows_disk_units[m[1] | default('', true)] / __windows_disk_gib) | round(0, 'ceil') | int }}
+
+- name: OpenShift Virtualization - plan
+  ansible.builtin.include_tasks: plan.yml
+
+- name: OpenShift Virtualization - grow the PVC
+  when: windows_disk_plan.grow_disk
+  delegate_to: localhost
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  block:
+    - name: OpenShift Virtualization - patch the PVC
+      kubernetes.core.k8s:
+        state: patched
+        api_version: v1
+        kind: PersistentVolumeClaim
+        name: "{{ __windows_disk_claim }}"
+        namespace: "{{ windows_disk_vm_namespace }}"
+        definition:
+          spec:
+            resources:
+              requests:
+                storage: "{{ windows_disk_plan.new_gib }}Gi"
+
+    - name: OpenShift Virtualization - wait for the storage to grow the volume
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: PersistentVolumeClaim
+        name: "{{ __windows_disk_claim }}"
+        namespace: "{{ windows_disk_vm_namespace }}"
+      register: __windows_disk_grown
+      until: >-
+        __windows_disk_grown.resources[0].status.capacity.storage is defined and
+        __windows_disk_grown.resources[0].status.capacity.storage | regex_replace('Gi$', '') | int >= windows_disk_plan.new_gib
+      retries: 30
+      delay: 10
+      when: not ansible_check_mode

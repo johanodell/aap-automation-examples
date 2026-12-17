@@ -1,0 +1,15 @@
+---
+# What the repair jobs published with set_stats (role elastic_case):
+#   repair_failed  {key: {key, title, error, case_url}}  a case was set open
+#   repair_done    {key: true}                            a case was closed
+repair_outcome_failed: {}
+repair_outcome_done: {}
+
+# Used when a repair failed without publishing anything (the server did not answer)
+repair_outcome_vm_name: "?"
+repair_outcome_symptom: repair
+
+# Set by the alert triage when all servers of an approved storm were repaired
+repair_outcome_storm_key: ""
+
+repair_outcome_aap_url: "{{ aap_url | default('') }}"

@@ -1,0 +1,63 @@
+---
+# Provider independent: how large the disk must be. In: __windows_disk_before,
+# windows_disk_current_gib. Out: windows_disk_plan.
+- name: Plan - compute the new size
+  ansible.builtin.set_fact:
+    windows_disk_plan: >-
+      {%- set d = __windows_disk_before.result -%}
+      {%- set current = windows_disk_current_gib | int -%}
+      {%- set reserved = d.DiskBytes - d.PartitionMaxBytes -%}
+      {%- set needed = ((d.UsedBytes * 100 / (windows_disk_target_used_pct | int) + reserved) / __windows_disk_gib)
+                       | round(0, 'ceil') | int -%}
+      {%- set new = [current, needed] | max -%}
+      {{ {
+           'current_gib': current,
+           'new_gib': new,
+           'grow_disk': new > current,
+           'extend_partition': new > current or d.PartitionMaxBytes - d.PartitionBytes > 1048576,
+           'auto_ok': new <= [current * (100 + windows_disk_auto_max_growth_pct | int) / 100, windows_disk_auto_max_gib | int] | min,
+           'used_pct': (100 * d.UsedBytes / d.VolumeBytes) | round(1)
+         } }}
+
+- name: Plan - show it
+  ansible.builtin.debug:
+    msg:
+      - >-
+        {{ windows_disk_vm_name }} {{ __windows_disk_drive }} {{ windows_disk_plan.used_pct }}% used,
+        target {{ windows_disk_target_used_pct }}%
+      - >-
+        Disk {{ windows_disk_plan.current_gib }} GiB -> {{ windows_disk_plan.new_gib }} GiB
+        {{ '(no change)' if not windows_disk_plan.grow_disk else ('(automatic)' if windows_disk_plan.auto_ok else '(needs approval)') }}
+      - "Extend {{ __windows_disk_drive }} to the end of the disk: {{ windows_disk_plan.extend_partition }}"
+
+- name: Plan - stay within the hard limit
+  ansible.builtin.assert:
+    that: windows_disk_plan.new_gib <= windows_disk_max_gib | int
+    fail_msg: >-
+      {{ windows_disk_vm_name }} {{ __windows_disk_drive }} would need {{ windows_disk_plan.new_gib }} GiB, more than
+      the limit of {{ windows_disk_max_gib }} GiB - not expanded, find out what fills the disk
+
+# workflow step between "Disk expand" and the approval: only ask a person when an
+# approval is what is missing
+- name: Plan - approval check, would an approval help?
+  ansible.builtin.assert:
+    that: windows_disk_plan.grow_disk and not windows_disk_plan.auto_ok and not windows_disk_expand_approved | bool
+    fail_msg: >-
+      No approval needed for {{ windows_disk_vm_name }} {{ __windows_disk_drive }} - the expansion failed for another
+      reason, see the previous job (and the Elastic case)
+    success_msg: >-
+      Approval needed: {{ windows_disk_vm_name }} {{ __windows_disk_drive }}
+      {{ windows_disk_plan.current_gib }} -> {{ windows_disk_plan.new_gib }} GiB
+  when: windows_disk_approval_check | bool
+
+- name: Plan - approval check done, nothing changed
+  ansible.builtin.meta: end_host
+  when: windows_disk_approval_check | bool
+
+- name: Expand - approval needed for a large expansion
+  ansible.builtin.assert:
+    that: not windows_disk_plan.grow_disk or windows_disk_plan.auto_ok or windows_disk_expand_approved | bool
+    fail_msg: >-
+      APPROVAL NEEDED: {{ windows_disk_vm_name }} {{ __windows_disk_drive }} {{ windows_disk_plan.current_gib }} ->
+      {{ windows_disk_plan.new_gib }} GiB is more than the automatic limit
+      (+{{ windows_disk_auto_max_growth_pct }}% / {{ windows_disk_auto_max_gib }} GiB)

@@ -1,0 +1,21 @@
+---
+- name: Disk full - fill the C drive
+  ansible.windows.win_powershell:
+    parameters:
+      Path: "{{ __windows_simulate_files[windows_simulate_disk_mode] }}"
+      AllPaths: "{{ __windows_simulate_files.values() | list }}"
+      Pct: "{{ windows_simulate_disk_pct }}"
+      Remove: "{{ not ansible_check_mode }}"
+    script: "{{ lookup('ansible.builtin.file', 'disk_fill.ps1') }}"
+  vars:
+    __windows_simulate_files:
+      cleanup: C:\Windows\Temp\simulated-disk-fill.bin
+      expand: C:\SimulatedDiskFill\simulated-disk-fill.bin
+  register: __windows_simulate_fill
+  check_mode: false   # the script only writes when Remove is true
+
+- name: Disk full - show it
+  ansible.builtin.debug:
+    msg: >-
+      FAILURE SIMULATED ({{ windows_simulate_disk_mode }}): C: on {{ inventory_hostname }} is
+      {{ __windows_simulate_fill.result.UsedPct }}% used of {{ __windows_simulate_fill.result.SizeGB }} GB

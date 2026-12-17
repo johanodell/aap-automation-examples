@@ -1,0 +1,62 @@
+---
+# Event-Driven Ansible: Windows alerts from Elastic, through Kafka.
+#
+# Kibana rule -> index (Index connector) -> Logstash -> Kafka topic windows-alerts:
+#   {"host": "web01", "service": "W3SVC", "state": "Stopped", "rule": "...", "@timestamp": "..."}
+#   {"host": "web01", "disk": "C:\\", "used_pct": "0.93", "rule": "...", "@timestamp": "..."}
+#
+# The rulebook repairs nothing itself. It collects the alerts of 30 seconds and hands
+# them to ONE triage job that sees all servers at once: that is what turns 20 alerts
+# into one incident, and where maintenance windows are respected
+# (playbook windows_alert_triage.yml).
+#
+# once_after gives one action per window: `event` when one server alerted, `events`
+# (m_0, m_1, ...) when several did.
+#
+# Variables come from an EDA credential (custom type, see docs/aap-setup.md):
+#   kafka_host, kafka_port, kafka_username, kafka_password and the CA file kafka_ca
+- name: Windows alerts from Kafka
+  hosts: all
+  sources:
+    - name: windows_alerts
+      ansible.eda.kafka:
+        host: "{{ kafka_host }}"
+        port: "{{ kafka_port | default(9093) }}"
+        topic: windows-alerts
+        group_id: eda-windows-alerts
+        offset: latest
+        security_protocol: SASL_SSL
+        sasl_mechanism: SCRAM-SHA-512
+        sasl_plain_username: "{{ kafka_username }}"
+        sasl_plain_password: "{{ kafka_password }}"
+        cafile: "{{ eda.filename.kafka_ca }}"
+  rules:
+    - name: Service stopped - triage
+      condition: event.body.service is defined and event.body.host is defined
+      throttle:
+        once_after: 30 seconds
+        group_by_attributes:
+          - event.body.host
+          - event.body.service
+      action:
+        run_job_template:
+          name: Windows - Alert triage
+          organization: Default
+          job_args:
+            extra_vars:
+              eda_alerts: "{{ (events.values() if events is defined else [event]) | map(attribute='body') | list }}"
+
+    - name: Disk almost full - triage
+      condition: event.body.disk is defined and event.body.host is defined
+      throttle:
+        once_after: 30 seconds
+        group_by_attributes:
+          - event.body.host
+          - event.body.disk
+      action:
+        run_job_template:
+          name: Windows - Alert triage
+          organization: Default
+          job_args:
+            extra_vars:
+              eda_alerts: "{{ (events.values() if events is defined else [event]) | map(attribute='body') | list }}"

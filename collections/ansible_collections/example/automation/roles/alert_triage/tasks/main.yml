@@ -1,0 +1,160 @@
+---
+- name: Check the input
+  ansible.builtin.assert:
+    that: alert_triage_alerts | length > 0
+    fail_msg: No alerts - this role is started by Event-Driven Ansible with eda_alerts
+    quiet: true
+
+# ---- what is known ----------------------------------------------------------------
+- name: Read the maintenance windows
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: maintenance_windows_info
+
+- name: Read the repairs in progress
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: running_jobs_info
+
+- name: Servers and symptoms being handled
+  ansible.builtin.set_fact:
+    __alert_triage_busy: >-
+      {{ __alert_triage_jobs | map(attribute='vm_name') | zip(__alert_triage_jobs | map(attribute='triage_symptom'))
+         | map('join', '|') | list }}
+    __alert_triage_held: >-
+      {{ __alert_triage_jobs | selectattr('triage_storm', 'defined') | selectattr('triage_storm')
+         | map(attribute='triage_symptom') | list }}
+  vars:
+    __alert_triage_jobs: >-
+      {%- set out = [] -%}
+      {%- for v in aap_api_running_jobs | map(attribute='extra_vars')
+            if v.vm_name is defined and v.triage_symptom is defined -%}
+      {%-   for h in v.vm_name.split(',') -%}
+      {%-     set _ = out.append({'vm_name': h, 'triage_symptom': v.triage_symptom,
+                                  'triage_storm': v.triage_storm | default(false) | bool}) -%}
+      {%-   endfor -%}
+      {%- endfor -%}
+      {{ out }}
+
+# ---- decide -------------------------------------------------------------------------
+- name: A verdict per server and symptom
+  ansible.builtin.set_fact:
+    __alert_triage_verdicts: >-
+      {{ __alert_triage_verdicts | default([])
+         + [{'host': __alert_triage_host, 'symptom': __alert_triage_symptom, 'kind': __alert_triage_kind,
+             'alert': item, 'verdict': __alert_triage_verdict}] }}
+  loop: "{{ alert_triage_alerts }}"
+  loop_control:
+    label: "{{ __alert_triage_host }} {{ __alert_triage_symptom }}"
+  vars:
+    __alert_triage_host: "{{ (item.host | lower).split('.')[0] }}"
+    __alert_triage_kind: "{{ 'disk' if item.disk is defined else item.service | default('?') }}"
+    __alert_triage_symptom: >-
+      {{ 'disk ' ~ item.disk.rstrip(__alert_triage_backslash) if item.disk is defined else __alert_triage_kind }}
+    __alert_triage_verdict: >-
+      {{ 'unknown' if __alert_triage_kind not in alert_triage_actions else
+         'maintenance' if __alert_triage_host in aap_api_maintenance_windows else
+         'repair' if alert_triage_approved | bool else
+         'old' if item['@timestamp'] | default(__alert_triage_now) < __alert_triage_oldest else
+         'in progress' if (__alert_triage_host ~ '|' ~ __alert_triage_symptom) in __alert_triage_busy else
+         'held' if __alert_triage_symptom in __alert_triage_held else 'repair' }}
+  when: >-
+    __alert_triage_verdicts | default([]) | selectattr('host', 'eq', __alert_triage_host)
+    | selectattr('symptom', 'eq', __alert_triage_symptom) | list | length == 0
+
+- name: Same symptom on many servers is a storm
+  ansible.builtin.set_fact:
+    __alert_triage_storms: >-
+      {{ __alert_triage_storms | default([])
+         + ([item.0] if (item.1 | length >= alert_triage_storm_hosts | int and not alert_triage_approved | bool) else []) }}
+    __alert_triage_repairs: "{{ __alert_triage_repairs | default([]) + [{'symptom': item.0, 'servers': item.1}] }}"
+  loop: "{{ __alert_triage_verdicts | selectattr('verdict', 'eq', 'repair') | groupby('symptom') }}"
+  loop_control:
+    label: "{{ item.0 }}: {{ item.1 | map(attribute='host') | join(', ') }}"
+
+- name: Show the verdict
+  ansible.builtin.debug:
+    msg: >-
+      {%- set out = [] -%}
+      {%- for t in __alert_triage_verdicts -%}
+      {%-   set m = aap_api_maintenance_windows.get(t.host, {}) -%}
+      {%-   set v = 'storm' if (t.verdict == 'repair' and t.symptom in __alert_triage_storms | default([])) else t.verdict -%}
+      {%-   set why = (' until ' ~ m.maintenance_until ~ ' (' ~ m.maintenance_reason | default('') ~ ')') if v == 'maintenance' else '' -%}
+      {%-   set _ = out.append(t.host ~ '  ' ~ t.symptom ~ '  ->  ' ~ v ~ why) -%}
+      {%- endfor -%}
+      {{ out }}
+
+# ---- act ----------------------------------------------------------------------------
+- name: Start the repairs
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: launch
+  loop: "{{ __alert_triage_repairs_now }}"
+  loop_control:
+    loop_var: __alert_triage_repair
+    label: "{{ __alert_triage_repair.symptom }}: {{ __alert_triage_repair.servers | map(attribute='host') | join(', ') }}"
+  vars:
+    __alert_triage_first: "{{ __alert_triage_repair.servers[0] }}"
+    aap_api_launch_type: "{{ alert_triage_actions[__alert_triage_first.kind].type }}"
+    aap_api_launch_name: "{{ alert_triage_actions[__alert_triage_first.kind].name }}"
+    aap_api_launch_extra_vars: >-
+      {{ {'vm_name': __alert_triage_repair.servers | map(attribute='host') | join(','),
+          'triage_symptom': __alert_triage_repair.symptom,
+          'eda_alerts': __alert_triage_repair.servers | map(attribute='alert') | list}
+         | combine({'disk_drive': __alert_triage_first.alert.disk} if __alert_triage_first.kind == 'disk'
+                   else {'service_name': __alert_triage_first.kind})
+         | combine({'elastic_case_create': 'never'} if alert_triage_approved | bool else {})
+         | combine({'storm_key': 'storm/' ~ __alert_triage_repair.symptom}
+                   if alert_triage_approved | bool and __alert_triage_left_alone == 'none' else {}) }}
+
+# its first step writes the incident and the case (role alert_storm)
+- name: Start one storm workflow per symptom, it asks a person
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: launch
+  loop: "{{ __alert_triage_repairs | default([]) | selectattr('symptom', 'in', __alert_triage_storms | default([])) | list }}"
+  loop_control:
+    loop_var: __alert_triage_storm
+    label: "{{ __alert_triage_storm.symptom }}"
+  vars:
+    aap_api_launch_type: workflow_job_templates
+    aap_api_launch_name: "{{ alert_triage_storm_workflow }}"
+    aap_api_launch_extra_vars:
+      vm_name: "{{ __alert_triage_storm.servers | map(attribute='host') | join(',') }}"
+      triage_symptom: "{{ __alert_triage_storm.symptom }}"
+      triage_storm: true
+      eda_alerts: "{{ __alert_triage_storm.servers | map(attribute='alert') | list }}"
+      maintenance_reason: "alert storm {{ __alert_triage_storm.symptom }}, handled by a person"
+
+- name: Write the approval to the storm incident
+  when: alert_triage_approved | bool
+  ansible.builtin.include_role:
+    name: example.automation.itsm_incident
+  vars:
+    itsm_incident_key: "storm/{{ __alert_triage_verdicts[0].symptom }}"
+    itsm_incident_state: in_progress
+    itsm_incident_note: >-
+      Approved in Ansible Automation Platform (job {{ awx_job_id | default('-') }}).
+      Repair started on {{ __alert_triage_repaired_hosts }}. Left alone: {{ __alert_triage_left_alone }}.
+
+- name: Write the approval to the storm case
+  when: alert_triage_approved | bool
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "storm/{{ __alert_triage_verdicts[0].symptom }}"
+    elastic_case_create: never
+    elastic_case_alerts: []
+    elastic_case_comment: >-
+      Approved: the repair of {{ __alert_triage_repaired_hosts }} has started.
+      Left alone: {{ __alert_triage_left_alone }}.
+
+- name: Publish the result for AAP
+  ansible.builtin.set_stats:
+    data:
+      alert_triage:
+        alerts: "{{ alert_triage_alerts | length }}"
+        problems: "{{ __alert_triage_verdicts | length }}"
+        repairs: "{{ __alert_triage_repairs_now | map(attribute='servers') | flatten | length }}"
+        storms: "{{ __alert_triage_storms | default([]) }}"
+        suppressed: "{{ __alert_triage_verdicts | rejectattr('verdict', 'eq', 'repair') | list | length }}"

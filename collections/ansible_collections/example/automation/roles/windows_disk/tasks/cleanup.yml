@@ -1,0 +1,100 @@
+---
+# Free space by removing files that are safe to delete: Windows and user temp files,
+# the Windows Update download cache and error reports older than
+# windows_disk_cleanup_min_age_days, IIS logs older than windows_disk_iis_log_days and
+# the recycle bin of the drive. Fails when less than windows_disk_target_free_pct is
+# free afterwards, which sends the self-healing workflow on to expand.
+# Only fixed disks. Check mode shows what would be removed.
+- name: Cleanup - validate the input
+  ansible.builtin.include_tasks: validate.yml
+
+- name: Cleanup
+  block:
+    - name: Cleanup - remove old temporary files
+      ansible.windows.win_powershell:
+        parameters:
+          Drive: "{{ __windows_disk_drive }}"
+          Days: "{{ windows_disk_cleanup_min_age_days }}"
+          IisLogDays: "{{ windows_disk_iis_log_days }}"
+          Remove: "{{ not ansible_check_mode }}"
+        script: "{{ lookup('ansible.builtin.file', 'cleanup.ps1') }}"
+      register: __windows_disk_cleanup
+      check_mode: false   # the script only removes when Remove is true
+
+  rescue:
+    - name: Cleanup - write the failure to the Elastic case
+      ansible.builtin.include_role:
+        name: example.automation.elastic_case
+      vars:
+        elastic_case_key: "{{ __windows_disk_case_key }}"
+        elastic_case_title: "{{ __windows_disk_case_title }}"
+        elastic_case_description: "{{ __windows_disk_case_description }}"
+        elastic_case_tags: "{{ __windows_disk_case_tags }}"
+        elastic_case_status: open
+        elastic_case_comment: >-
+          **Cleanup failed**: {{ __windows_disk_error }}
+          {{ 'The workflow tries to grow the disk next, but a person should look at it.'
+             if awx_workflow_job_id is defined else 'A person needs to look at it.' }}
+
+    - name: Cleanup - fail the job
+      ansible.builtin.fail:
+        msg: "{{ __windows_disk_drive }} on {{ inventory_hostname }}: {{ __windows_disk_error }}"
+
+- name: Cleanup - remember the result
+  ansible.builtin.set_fact:
+    windows_disk_cleanup_result: "{{ __windows_disk_cleanup.result }}"
+    __windows_disk_enough: >-
+      {{ __windows_disk_cleanup.result.After.FreePercent | float >= windows_disk_target_free_pct | float }}
+
+- name: Cleanup - report
+  ansible.builtin.debug:
+    msg:
+      - >-
+        {{ windows_disk_cleanup_result.Drive }} free before: {{ windows_disk_cleanup_result.Before.FreeGB }} GB
+        ({{ windows_disk_cleanup_result.Before.FreePercent }}%) - after: {{ windows_disk_cleanup_result.After.FreeGB }} GB
+        ({{ windows_disk_cleanup_result.After.FreePercent }}%) of {{ windows_disk_cleanup_result.After.SizeGB }} GB
+        {{ '(check mode: nothing removed)' if ansible_check_mode else '' }}
+      - "{{ windows_disk_cleanup_result.Items | map('to_json') | list }}"
+
+- name: Cleanup - write the result to the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ __windows_disk_case_key }}"
+    elastic_case_title: "{{ __windows_disk_case_title }}"
+    elastic_case_description: "{{ __windows_disk_case_description }}"
+    elastic_case_tags: "{{ __windows_disk_case_tags }}"
+    elastic_case_status: >-
+      {{ 'closed' if __windows_disk_enough | bool else ('in-progress' if awx_workflow_job_id is defined else 'open') }}
+    elastic_case_comment: |-
+      **Ansible cleaned up {{ windows_disk_cleanup_result.Drive }}**: free {{ windows_disk_cleanup_result.Before.FreeGB }} GB
+      ({{ windows_disk_cleanup_result.Before.FreePercent }}%) -> {{ windows_disk_cleanup_result.After.FreeGB }} GB
+      ({{ windows_disk_cleanup_result.After.FreePercent }}%) of {{ windows_disk_cleanup_result.After.SizeGB }} GB.
+
+      | What | Files | Removed | MB |
+      |---|---:|---:|---:|
+      {% for i in windows_disk_cleanup_result.Items %}
+      | {{ i.Name }} | {{ i.Files }} | {{ i.Removed }} | {{ i.MB }} |
+      {% endfor %}
+
+      {{ ('Enough space (target ' ~ windows_disk_target_free_pct ~ '% free).') if __windows_disk_enough | bool else
+         ('Not enough (target ' ~ windows_disk_target_free_pct ~ '% free) - '
+          ~ ('the workflow grows the disk next.' if awx_workflow_job_id is defined else 'a person needs to look at it.')) }}
+
+- name: Cleanup - enough free space now
+  ansible.builtin.assert:
+    that: __windows_disk_enough | bool
+    fail_msg: >-
+      {{ windows_disk_cleanup_result.Drive }} on {{ inventory_hostname }} still has only
+      {{ windows_disk_cleanup_result.After.FreePercent }}% free after cleanup - the space is used by something else
+    success_msg: "{{ windows_disk_cleanup_result.Drive }} has {{ windows_disk_cleanup_result.After.FreePercent }}% free"
+  when: not ansible_check_mode
+
+- name: Cleanup - publish the result
+  ansible.builtin.set_stats:
+    data:
+      disk_cleanup:
+        host: "{{ inventory_hostname }}"
+        drive: "{{ windows_disk_cleanup_result.Drive }}"
+        free_pct_before: "{{ windows_disk_cleanup_result.Before.FreePercent }}"
+        free_pct_after: "{{ windows_disk_cleanup_result.After.FreePercent }}"

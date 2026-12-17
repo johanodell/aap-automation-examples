@@ -1,0 +1,6 @@
+---
+- name: Validate - drive letter
+  ansible.builtin.assert:
+    that: windows_disk_drive | string | upper is match('^[A-Z]:?\\\\?$')
+    fail_msg: "windows_disk_drive must be a drive letter such as C: (got '{{ windows_disk_drive }}')"
+    quiet: true

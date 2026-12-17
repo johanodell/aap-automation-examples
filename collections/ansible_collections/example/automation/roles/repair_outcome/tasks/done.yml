@@ -1,0 +1,27 @@
+---
+# Success step of a self-healing workflow: resolve the ServiceNow incidents an earlier
+# failure left open. Most of the time there is none and nothing is written.
+- name: Done - resolve the incidents of the repaired problems
+  ansible.builtin.include_role:
+    name: example.automation.itsm_incident
+  loop: >-
+    {{ repair_outcome_done | list | map('regex_replace', '^', 'repair/') | list
+       + ([repair_outcome_storm_key] if repair_outcome_storm_key else []) }}
+  loop_control:
+    loop_var: __repair_outcome_key
+  vars:
+    itsm_incident_key: "{{ __repair_outcome_key }}"
+    itsm_incident_state: resolved
+    itsm_incident_close_notes: "Repaired and verified by Ansible, {{ ('AAP job ' ~ awx_job_id) if awx_job_id is defined else 'ansible-playbook' }}."
+    itsm_incident_note: Repaired and verified by Ansible.
+
+- name: Done - close the Elastic case of the storm
+  when: repair_outcome_storm_key | length > 0
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ repair_outcome_storm_key }}"
+    elastic_case_create: never
+    elastic_case_alerts: []
+    elastic_case_status: closed
+    elastic_case_comment: "**Resolved by Ansible**: all servers of the storm are repaired and verified."

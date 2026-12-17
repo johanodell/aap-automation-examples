@@ -1,0 +1,28 @@
+---
+# Open or close a maintenance window: alerts for these servers start no self-healing
+# until the window ends. Nothing connects to the servers.
+#
+# Survey:      vm_name, maintenance_action (start | stop), maintenance_minutes (1-1440),
+#              maintenance_reason
+# Credentials: Red Hat Ansible Automation Platform
+- name: Maintenance window
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Check the input
+      ansible.builtin.assert:
+        that:
+          - maintenance_action | default('start') in ['start', 'stop']
+          - maintenance_minutes | default(60) | int > 0
+          - maintenance_minutes | default(60) | int <= 1440
+        fail_msg: maintenance_action start or stop, maintenance_minutes 1-1440
+        quiet: true
+
+    - name: Write the window
+      ansible.builtin.include_role:
+        name: example.automation.aap_api
+        tasks_from: maintenance_window
+      vars:
+        aap_api_maintenance_action: "{{ maintenance_action | default('start') }}"
+        aap_api_maintenance_minutes: "{{ maintenance_minutes | default(60) | int }}"
+        aap_api_maintenance_reason: "{{ maintenance_reason | default('') }}"

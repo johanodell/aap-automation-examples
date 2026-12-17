@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Restart an approved Windows service and verify it runs
+    description:
+      - Refuses services that are not in C(windows_service_restart_allowed).
+      - Writes start, result or failure to the Elastic case C(<host>/<service>) (role elastic_case).
+    options:
+      windows_service_restart_name:
+        type: str
+        required: true
+        description: Service name, for example C(Spooler).
+      windows_service_restart_allowed:
+        type: list
+        elements: str
+        default: [W32Time, Spooler, W3SVC]
+        description: Services that may be restarted.

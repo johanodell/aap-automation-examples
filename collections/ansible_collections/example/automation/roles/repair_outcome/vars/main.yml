@@ -1,0 +1,10 @@
+---
+__repair_outcome_workflow_url: >-
+  {{ (repair_outcome_aap_url | regex_replace('/+$', '') ~ '/execution/jobs/workflow/' ~ awx_workflow_job_id ~ '/output')
+     if repair_outcome_aap_url and awx_workflow_job_id is defined else '' }}
+__repair_outcome_unknown:
+  key: "{{ repair_outcome_vm_name }}/{{ repair_outcome_symptom }}"
+  title: "{{ repair_outcome_vm_name }}: {{ repair_outcome_symptom }} could not be repaired"
+  error: The repair stopped before it could report anything, for example because the server did not answer.
+  case_url: ""
+__repair_outcome_problems: "{{ repair_outcome_failed.values() | list or [__repair_outcome_unknown] }}"

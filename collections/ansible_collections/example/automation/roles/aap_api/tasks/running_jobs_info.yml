@@ -1,0 +1,24 @@
+---
+# Out: aap_api_running_jobs [{id, name, extra_vars}] of the jobs and workflows that
+# are new, pending, waiting or running
+- name: Running jobs info - check the connection
+  ansible.builtin.include_tasks: connection.yml
+
+- name: Running jobs info - read the jobs and workflows
+  ansible.builtin.uri:
+    url: "{{ __aap_api_url }}/{{ item }}/?status__in={{ __aap_api_active_states | join(',') }}&order_by=-id&page_size=200"
+    headers: "{{ __aap_api_headers }}"
+    validate_certs: "{{ aap_api_verify_ssl }}"
+  loop: [jobs, workflow_jobs]
+  register: __aap_api_running
+  check_mode: false
+
+- name: Running jobs info - their extra vars
+  ansible.builtin.set_fact:
+    aap_api_running_jobs: >-
+      {%- set out = [] -%}
+      {%- for j in __aap_api_running.results | map(attribute='json.results') | flatten -%}
+      {%-   set v = j.extra_vars | default('{}', true) | from_yaml -%}
+      {%-   set _ = out.append({'id': j.id, 'name': j.name, 'extra_vars': v if v is mapping else {}}) -%}
+      {%- endfor -%}
+      {{ out }}

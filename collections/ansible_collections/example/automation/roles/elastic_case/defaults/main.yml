@@ -1,0 +1,24 @@
+---
+# Connection: from the custom credential type "Elastic Kibana" (see the README).
+# Without a URL the role does nothing.
+elastic_case_kibana_url: "{{ elastic_kibana_url | default('') }}"
+elastic_case_api_key: "{{ elastic_api_key | default('') }}"
+elastic_case_ca_path: "{{ elastic_ca_path | default('') }}"
+elastic_case_aap_url: "{{ aap_url | default('') }}"
+elastic_case_owner: observability
+
+# The case
+elastic_case_id: ""
+elastic_case_status: ""
+elastic_case_create: from_alert
+elastic_case_title: "{{ elastic_case_key }}"
+elastic_case_description: ""
+elastic_case_tags: []
+elastic_case_severity: medium
+
+# The Elastic alerts that started the job (from Event-Driven Ansible). The one of
+# inventory_hostname is attached to the case.
+elastic_case_alerts: "{{ eda_alerts | default([]) }}"
+
+# false = a repair that worked leaves the case in progress for a person to close
+elastic_case_allow_close: true

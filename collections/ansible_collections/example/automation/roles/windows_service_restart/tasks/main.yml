@@ -1,0 +1,81 @@
+---
+- name: Check that the service may be restarted
+  ansible.builtin.assert:
+    that: windows_service_restart_name in windows_service_restart_allowed
+    fail_msg: "{{ windows_service_restart_name }} is not approved for restart ({{ windows_service_restart_allowed | join(', ') }})"
+    quiet: true
+
+- name: Read the service state before the restart
+  ansible.windows.win_service_info:
+    name: "{{ windows_service_restart_name }}"
+  register: __windows_service_restart_before
+
+- name: Write the start to the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ __windows_service_restart_case.elastic_case_key }}"
+    elastic_case_title: "{{ __windows_service_restart_case.elastic_case_title }}"
+    elastic_case_description: "{{ __windows_service_restart_case.elastic_case_description }}"
+    elastic_case_tags: "{{ __windows_service_restart_case.elastic_case_tags }}"
+    elastic_case_status: in-progress
+    elastic_case_comment: >-
+      **Ansible** is restarting `{{ windows_service_restart_name }}` on `{{ inventory_hostname }}`
+      (state: {{ __windows_service_restart_before.services[0].state | default('not found') }}).
+
+- name: Restart and verify
+  block:
+    - name: Restart the service
+      ansible.windows.win_service:
+        name: "{{ windows_service_restart_name }}"
+        state: restarted
+
+    - name: Read the service state after the restart
+      ansible.windows.win_service_info:
+        name: "{{ windows_service_restart_name }}"
+      register: __windows_service_restart_after
+
+    - name: Check that the service runs
+      ansible.builtin.assert:
+        that:
+          - __windows_service_restart_after.exists
+          - __windows_service_restart_after.services[0].state == 'started'
+        fail_msg: >-
+          {{ windows_service_restart_name }} is {{ __windows_service_restart_after.services[0].state | default('missing') }}
+          after the restart
+      when: not ansible_check_mode
+
+  rescue:
+    - name: Write the failure to the Elastic case
+      ansible.builtin.include_role:
+        name: example.automation.elastic_case
+      vars:
+        elastic_case_key: "{{ __windows_service_restart_case.elastic_case_key }}"
+        elastic_case_title: "{{ __windows_service_restart_case.elastic_case_title }}"
+        elastic_case_status: open
+        elastic_case_comment: >-
+          **Restart failed**: {{ __windows_service_restart_error }}
+          The case stays open for a person.
+
+    - name: Fail the job
+      ansible.builtin.fail:
+        msg: "{{ windows_service_restart_name }} on {{ inventory_hostname }}: {{ __windows_service_restart_error }}"
+
+- name: Write the result to the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ __windows_service_restart_case.elastic_case_key }}"
+    elastic_case_status: closed
+    elastic_case_comment: >-
+      **Resolved by Ansible**: `{{ windows_service_restart_name }}` on `{{ inventory_hostname }}` runs again
+      (state {{ __windows_service_restart_after.services[0].state }},
+      start mode {{ __windows_service_restart_after.services[0].start_mode }}).
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg: >-
+      {{ windows_service_restart_name }} on {{ inventory_hostname }}:
+      {{ __windows_service_restart_before.services[0].state | default('?') }}
+      -> {{ __windows_service_restart_after.services[0].state | default('?') }}
+      {{- (' - case ' ~ elastic_case_result.url) if (elastic_case_result | default({})).url is defined else '' }}

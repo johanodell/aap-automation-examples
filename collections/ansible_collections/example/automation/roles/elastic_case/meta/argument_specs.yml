@@ -1,0 +1,82 @@
+---
+argument_specs:
+  main:
+    short_description: Keep an Elastic (Kibana) case up to date
+    description:
+      - One case per C(elastic_case_key), kept as the tag C(ansible-key:<key>). The newest case
+        with that tag that is not closed is updated, or a new one is created.
+      - Adds C(elastic_case_comment) with a link to the job, attaches the Elastic alert of the
+        host and sets the status.
+      - Never fails the play, writes nothing in check mode or without C(elastic_case_kibana_url).
+      - Sets C(elastic_case_result) with C(id) and C(url), or an empty dict.
+      - Status C(open) publishes C(repair_failed) and status C(closed) publishes C(repair_done)
+        with set_stats, for the next step of a workflow.
+    options:
+      elastic_case_key:
+        type: str
+        required: true
+        description: What the case is about, for example C(web01/W3SVC).
+      elastic_case_comment:
+        type: str
+        required: true
+        description: Markdown comment to add.
+      elastic_case_status:
+        type: str
+        default: ""
+        choices: ["", open, in-progress, closed]
+        description: New status, empty keeps it.
+      elastic_case_create:
+        type: str
+        default: from_alert
+        choices: [always, from_alert, never]
+        description:
+          - When to create a case if none is open.
+          - C(from_alert) creates one only when an Elastic alert of this host started the job,
+            so a manual run only updates a case that is already open.
+      elastic_case_id:
+        type: str
+        default: ""
+        description: Write to this case instead, for example one a person opened.
+      elastic_case_title:
+        type: str
+        description: Title of a new case. Defaults to the key.
+      elastic_case_description:
+        type: str
+        default: ""
+        description: Description of a new case. The alert is added to it.
+      elastic_case_tags:
+        type: list
+        elements: str
+        default: []
+        description: Tags of a new case.
+      elastic_case_severity:
+        type: str
+        default: medium
+        choices: [low, medium, high, critical]
+        description: Severity of a new case.
+      elastic_case_alerts:
+        type: list
+        elements: dict
+        description: Alerts from Event-Driven Ansible. Defaults to C(eda_alerts).
+      elastic_case_allow_close:
+        type: bool
+        default: true
+        description: false leaves a case that would be closed in progress for a person.
+      elastic_case_owner:
+        type: str
+        default: observability
+        choices: [observability, securitySolution, cases]
+        description: Kibana app that owns the cases.
+      elastic_case_kibana_url:
+        type: str
+        description: Kibana URL. Defaults to C(elastic_kibana_url) from the credential.
+      elastic_case_api_key:
+        type: str
+        no_log: true
+        description: Kibana API key with Cases all. Defaults to C(elastic_api_key).
+      elastic_case_ca_path:
+        type: str
+        description: CA file for Kibana's certificate. Defaults to C(elastic_ca_path).
+      elastic_case_aap_url:
+        type: str
+        description: AAP URL for the links to the job. Defaults to C(aap_url).

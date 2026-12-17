@@ -1,0 +1,5 @@
+---
+alert_storm_servers: []
+alert_storm_symptom: ""
+alert_storm_alerts: []
+alert_storm_aap_url: "{{ aap_url | default('') }}"

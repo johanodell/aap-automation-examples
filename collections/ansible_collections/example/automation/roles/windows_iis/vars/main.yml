@@ -1,0 +1,18 @@
+---
+# One Elastic case per host for IIS: diagnose, remediate and verify write to the same
+# case, and so does a manual restart of W3SVC (role windows_service_restart).
+__windows_iis_case_key: "{{ inventory_hostname }}/W3SVC"
+__windows_iis_case_title: "{{ inventory_hostname }}: IIS is down"
+__windows_iis_case_description: >-
+  IIS (`W3SVC`) on `{{ inventory_hostname }}` is down. Created by Event-Driven Ansible: the
+  IIS self-healing workflow diagnoses, repairs and verifies the web server and writes each
+  step here.
+__windows_iis_case_tags: [windows, ansible, iis, "host:{{ inventory_hostname }}", "service:W3SVC"]
+__windows_iis_error: >-
+  {{ ansible_failed_result.msg
+     | default(ansible_failed_result.error | default([]) | map(attribute='exception.message') | first | default('unknown error')) }}
+__windows_iis_https_text: >-
+  {{ 'no HTTPS binding' if not windows_iis_https.Enabled else
+     ((windows_iis_https.Status if windows_iis_https.Status else 'no answer')
+      ~ (' - ' ~ windows_iis_https.Error if windows_iis_https.Error else '')
+      ~ ', certificate ' ~ windows_iis_https.DaysLeft ~ ' days left') }}

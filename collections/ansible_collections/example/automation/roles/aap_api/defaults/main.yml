@@ -1,0 +1,19 @@
+---
+# Connection: from the AAP credential type "Red Hat Ansible Automation Platform"
+# (environment CONTROLLER_HOST, CONTROLLER_OAUTH_TOKEN or CONTROLLER_USERNAME/PASSWORD)
+aap_api_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+aap_api_verify_ssl: "{{ lookup('ansible.builtin.env', 'CONTROLLER_VERIFY_SSL') | default('true', true) | bool }}"
+
+# Inventory that holds the maintenance windows: one host per server, host variables
+# maintenance_until (UTC, ISO 8601), maintenance_reason, maintenance_by. No job runs
+# against it.
+aap_api_maintenance_inventory: Maintenance windows
+
+# launch
+aap_api_launch_type: job_templates
+aap_api_launch_extra_vars: {}
+
+# maintenance_window
+aap_api_maintenance_action: start
+aap_api_maintenance_minutes: 60
+aap_api_maintenance_reason: ""

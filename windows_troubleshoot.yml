@@ -1,0 +1,19 @@
+---
+# Read-only troubleshooting when users complain but nothing alerted. Safe to give to
+# a monitoring team without admin rights on the servers: in AAP they only need
+# execute on the template.
+#
+# Survey:      vm_name, complaint, lookback_hours (default 4), check_url, case_id
+# Credentials: Windows machine credential; optional Elastic Kibana
+- name: Troubleshoot a Windows server
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Troubleshoot
+      ansible.builtin.include_role:
+        name: example.automation.windows_troubleshoot
+      vars:
+        windows_troubleshoot_complaint: "{{ complaint | default('') }}"
+        windows_troubleshoot_lookback_hours: "{{ lookback_hours | default(4) | int }}"
+        windows_troubleshoot_check_url: "{{ check_url | default('') }}"
+        windows_troubleshoot_case_id: "{{ case_id | default('') }}"

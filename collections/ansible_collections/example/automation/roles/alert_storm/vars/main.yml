@@ -1,0 +1,8 @@
+---
+__alert_storm_title: "{{ alert_storm_symptom }} on {{ alert_storm_servers | length }} servers at once"
+__alert_storm_decide_url: >-
+  {{ (alert_storm_aap_url | regex_replace('/+$', '') ~ '/execution/jobs/workflow/' ~ awx_workflow_job_id ~ '/output')
+     if alert_storm_aap_url and awx_workflow_job_id is defined else '' }}
+__alert_storm_why: >-
+  The same problem on many servers within a minute usually has one cause (a change,
+  the network, the storage, a patch), so no repair was started on its own.

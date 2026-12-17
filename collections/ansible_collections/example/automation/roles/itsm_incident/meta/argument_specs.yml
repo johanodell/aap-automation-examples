@@ -1,0 +1,60 @@
+---
+argument_specs:
+  main:
+    short_description: Keep a ServiceNow incident up to date
+    description:
+      - One open incident per C(itsm_incident_key), kept in the correlation id
+        C(ansible:<key>). It is updated, or created when C(itsm_incident_create) is true.
+      - Uses the certified collection servicenow.itsm.
+      - Never fails the play, writes nothing in check mode or without C(itsm_incident_host).
+      - Sets C(itsm_incident_result) with C(number) and C(url), or an empty dict.
+    options:
+      itsm_incident_key:
+        type: str
+        required: true
+        description: What the incident is about, for example C(repair/web01/W3SVC).
+      itsm_incident_note:
+        type: str
+        required: true
+        description: Work note to add.
+      itsm_incident_create:
+        type: bool
+        default: false
+        description: Create an incident when none is open.
+      itsm_incident_update:
+        type: bool
+        default: true
+        description: false leaves an open incident as it is.
+      itsm_incident_state:
+        type: str
+        default: ""
+        choices: ["", new, in_progress, on_hold, resolved, closed]
+        description: New state, empty keeps it.
+      itsm_incident_close_code:
+        type: str
+        default: Solution provided
+        description: Close code when the state is resolved.
+      itsm_incident_close_notes:
+        type: str
+        default: Resolved by Ansible.
+        description: Close notes when the state is resolved.
+      itsm_incident_title:
+        type: str
+        description: Short description of a new incident. Defaults to the key.
+      itsm_incident_description:
+        type: str
+        default: ""
+        description: Description of a new incident.
+      itsm_incident_impact:
+        type: str
+        default: medium
+        choices: [low, medium, high]
+        description: Impact of a new incident.
+      itsm_incident_urgency:
+        type: str
+        default: medium
+        choices: [low, medium, high]
+        description: Urgency of a new incident.
+      itsm_incident_host:
+        type: str
+        description: ServiceNow instance URL. Defaults to the environment variable SN_HOST.

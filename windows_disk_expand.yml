@@ -1,0 +1,22 @@
+---
+# Grow the virtual disk of a Windows VM and extend the drive, without a restart.
+# Second node of the workflow "Windows - disk self-healing". Above the automatic limit
+# the job fails with "approval needed": the workflow runs this again with
+# disk_expand_approval_check=true and asks a person, then with disk_expand_approved=true.
+#
+# Survey:      vm_name, disk_drive (default C:)
+# Extra vars:  disk_expand_approved, disk_expand_approval_check (set by the workflow)
+# Credentials: Windows machine credential, OpenShift or Kubernetes bearer token;
+#              optional Elastic Kibana
+- name: Expand a Windows disk
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Expand
+      ansible.builtin.include_role:
+        name: example.automation.windows_disk
+        tasks_from: expand
+      vars:
+        windows_disk_drive: "{{ disk_drive | default('C:') }}"
+        windows_disk_expand_approved: "{{ disk_expand_approved | default(false) }}"
+        windows_disk_approval_check: "{{ disk_expand_approval_check | default(false) }}"

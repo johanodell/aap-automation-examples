@@ -1,0 +1,134 @@
+{#- Findings of windows-troubleshoot.yaml as a JSON list of {level, text, line},
+    red first. red = probably the problem, yellow = worth a look, green = checked
+    and fine, info = context. -#}
+{%- set s = __windows_troubleshoot_snap.output[0] -%}
+{%- set d = __windows_troubleshoot_deps.output[0] -%}
+{%- set f = [] -%}
+
+{#- ---- 1. from outside ---- -#}
+{%- if __windows_troubleshoot_http is defined and __windows_troubleshoot_http is not skipped -%}
+  {%- set st = __windows_troubleshoot_http.status | default(-1) | int -%}
+  {%- if st >= 200 and st < 400 -%}
+    {%- set _ = f.append({'level': 'green', 'text': 'Web page ' ~ __windows_troubleshoot_web_url ~ ' answers ' ~ st ~ ' in ' ~ __windows_troubleshoot_http.elapsed | default('?') ~ ' s (from AAP)'}) -%}
+  {%- elif st > 0 -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'Web page ' ~ __windows_troubleshoot_web_url ~ ' answers ' ~ st ~ ' (' ~ (__windows_troubleshoot_http.msg | default('') | regex_replace('^HTTP Error \\d+: ', '')) ~ ') from AAP'}) -%}
+  {%- else -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'Web page ' ~ __windows_troubleshoot_web_url ~ ' does not answer from AAP: ' ~ __windows_troubleshoot_http.msg | default('')}) -%}
+  {%- endif -%}
+{%- endif -%}
+{%- set closed = __windows_troubleshoot_ports.results | selectattr('msg', 'defined') | map(attribute='item') | list -%}
+{%- set open = __windows_troubleshoot_ports.results | rejectattr('msg', 'defined') | map(attribute='item') | list -%}
+{%- for p in closed -%}
+  {%- set _ = f.append({'level': 'red' if p in [80, 443] else 'yellow', 'text': 'Port ' ~ p ~ ' does not answer from AAP'}) -%}
+{%- endfor -%}
+{%- if open -%}
+  {%- set _ = f.append({'level': 'green', 'text': 'Ports open from AAP: ' ~ open | join(', ')}) -%}
+{%- endif -%}
+
+{#- ---- 2. on the server ---- -#}
+{%- for svc in s.stopped_services -%}
+  {%- set _ = f.append({'level': 'red', 'text': 'Service ' ~ svc.name ~ ' (' ~ svc.display ~ ') should start automatically but is ' ~ svc.state | lower}) -%}
+{%- endfor -%}
+{%- if s.iis_installed -%}
+  {%- for p in __windows_troubleshoot_pools.app_pools | default([]) if p.attributes.state | default('Started') != 'Started' -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'IIS application pool ' ~ p.name ~ ' is ' ~ p.attributes.state | lower ~ ' - its sites answer 503'}) -%}
+  {%- endfor -%}
+  {%- for site in __windows_troubleshoot_sites.site | default([]) if site.state != 'Started' -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'IIS site ' ~ site.name ~ ' is ' ~ site.state | lower}) -%}
+  {%- endfor -%}
+  {%- for site in __windows_troubleshoot_iis_logs.output[0].sites | default([]) if site.errors > 0 -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'IIS site ' ~ site.name ~ ': ' ~ site.errors ~ ' of ' ~ site.requests ~ ' requests answered 5xx, last ' ~ site.last ~ ' (' ~ site.top | join(', ') ~ ')'}) -%}
+  {%- endfor -%}
+  {%- set he = __windows_troubleshoot_iis_logs.output[0].httperr | default({}) -%}
+  {%- if he.errors | default(0) > 0 -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'HTTP.sys answered ' ~ he.errors ~ ' requests with 5xx before they reached IIS, last ' ~ he.last ~ ' (' ~ he.top | join(', ') ~ ')'}) -%}
+  {%- endif -%}
+  {%- for c in __windows_troubleshoot_certs.results | default([]) | map(attribute='certificates') | flatten -%}
+    {%- set days = ((c.valid_to - now(utc=true).timestamp()) / 86400) | int -%}
+    {%- if days < 0 -%}
+      {%- set _ = f.append({'level': 'red', 'text': 'HTTPS certificate ' ~ c.subject ~ ' expired ' ~ (0 - days) ~ ' days ago'}) -%}
+    {%- elif days < 14 -%}
+      {%- set _ = f.append({'level': 'yellow', 'text': 'HTTPS certificate ' ~ c.subject ~ ' expires in ' ~ days ~ ' days'}) -%}
+    {%- else -%}
+      {%- set _ = f.append({'level': 'green', 'text': 'HTTPS certificate valid ' ~ days ~ ' more days'}) -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- set bad_pools = __windows_troubleshoot_pools.app_pools | default([]) | rejectattr('attributes.state', 'eq', 'Started') | list -%}
+  {%- if not bad_pools and (__windows_troubleshoot_sites.site | default([]) | rejectattr('state', 'eq', 'Started') | list | length == 0) -%}
+    {%- set _ = f.append({'level': 'green', 'text': 'IIS: ' ~ __windows_troubleshoot_sites.site | default([]) | length ~ ' __windows_troubleshoot_sites and ' ~ __windows_troubleshoot_pools.app_pools | default([]) | length ~ ' application __windows_troubleshoot_pools started'}) -%}
+  {%- endif -%}
+{%- endif -%}
+{%- for disk in s.disks -%}
+  {%- if disk.used_pct >= 90 -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'Disk ' ~ disk.drive ~ ' ' ~ disk.used_pct ~ ' % full (' ~ disk.free_gb ~ ' GB free)'}) -%}
+  {%- elif disk.used_pct >= 80 -%}
+    {%- set _ = f.append({'level': 'yellow', 'text': 'Disk ' ~ disk.drive ~ ' ' ~ disk.used_pct ~ ' % full (' ~ disk.free_gb ~ ' GB free)'}) -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- if s.cpu_pct >= 90 -%}{%- set _ = f.append({'level': 'yellow', 'text': 'CPU ' ~ s.cpu_pct ~ ' %'}) -%}{%- endif -%}
+{%- if s.memory_used_pct >= 90 -%}{%- set _ = f.append({'level': 'yellow', 'text': 'Memory ' ~ s.memory_used_pct ~ ' % used - most: ' ~ s.top_memory[:3] | join(', ')}) -%}{%- endif -%}
+{%- set _ = f.append({'level': 'green', 'text': 'CPU ' ~ s.cpu_pct ~ ' %, memory ' ~ s.memory_used_pct ~ ' %, disks ' ~ s.disks | map(attribute='drive') | zip(s.disks | map(attribute='used_pct')) | map('join', ' ') | join(' %, ') ~ ' %'}) -%}
+{%- if s.pending_reboot -%}{%- set _ = f.append({'level': 'yellow', 'text': 'Waiting for a restart (patches installed)'}) -%}{%- endif -%}
+{%- for e in s.restarts -%}
+  {%- if e.id == 6008 -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'Unexpected shutdown ' ~ e.time ~ ': ' ~ e.text}) -%}
+  {%- else -%}
+    {%- set _ = f.append({'level': 'yellow', 'text': 'Restarted ' ~ e.time ~ ': ' ~ e.text}) -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- if s.error_count > 0 -%}
+  {%- set _ = f.append({'level': 'yellow', 'text': s.error_count ~ ' errors in the System/Application logs in the last ' ~ windows_troubleshoot_lookback_hours ~ ' h, most: ' ~ s.errors[:3] | map(attribute='source') | zip(s.errors[:3] | map(attribute='id'), s.errors[:3] | map(attribute='count')) | map('join', ' ') | map('regex_replace', ' (\\d+)$', ' (\\1x)') | join(', ')}) -%}
+{%- else -%}
+  {%- set _ = f.append({'level': 'green', 'text': 'No errors in the System/Application logs in the last ' ~ windows_troubleshoot_lookback_hours ~ ' h'}) -%}
+{%- endif -%}
+
+{#- ---- 3. dependencies, from the server ---- -#}
+{%- set failed = d.checks | rejectattr('result', 'eq', 'open') | list -%}
+{%- for c in failed -%}
+  {%- set _ = f.append({'level': 'red', 'text': 'The server cannot reach ' ~ c.what ~ ' ' ~ c.name ~ ':' ~ c.port ~ ' (' ~ c.result ~ ')'}) -%}
+{%- endfor -%}
+{%- for n in d.dns if n.result != 'ok' -%}
+  {%- set _ = f.append({'level': 'red', 'text': 'The server cannot resolve ' ~ n.name ~ ' in DNS: ' ~ n.result}) -%}
+{%- endfor -%}
+{%- if s.domain and d.secure_channel != 'ok' -%}
+  {%- set _ = f.append({'level': 'red', 'text': 'Trust with the domain broken (secure channel): ' ~ d.secure_channel ~ ' - logins with domain accounts fail'}) -%}
+{%- endif -%}
+{%- if d.time_offset_s is not none and (d.time_offset_s | abs) > 300 -%}
+  {%- set _ = f.append({'level': 'red', 'text': 'Clock ' ~ d.time_offset_s ~ ' s off the domain controller - Kerberos logins fail above 300 s'}) -%}
+{%- elif d.time_offset_s is not none and (d.time_offset_s | abs) > 60 -%}
+  {%- set _ = f.append({'level': 'yellow', 'text': 'Clock ' ~ d.time_offset_s ~ ' s off the domain controller'}) -%}
+{%- endif -%}
+{%- if not failed and d.checks -%}
+  {%- set _ = f.append({'level': 'green', 'text': 'The server reaches ' ~ d.checks | map(attribute='what') | unique | join(', ') ~ (' - DC ' ~ d.dc if d.dc else '') ~ (', clock ' ~ d.time_offset_s ~ ' s off' if d.time_offset_s is not none else '')}) -%}
+{%- endif -%}
+
+{#- ---- 4. changes ---- -#}
+{%- if s.patches or s.software -%}
+  {%- set _ = f.append({'level': 'info', 'text': 'Installed in the last 7 days: ' ~ (s.patches + s.software) | join(', ')}) -%}
+{%- endif -%}
+{%- set _ = f.append({'level': 'info', 'text': 'Running since ' ~ s.last_boot ~ ' (' ~ s.uptime_hours ~ ' h)'}) -%}
+
+{#- ---- 5. monitoring ---- -#}
+{%- if windows_troubleshoot_kibana_url | default('') | length == 0 -%}
+  {%- set _ = f.append({'level': 'info', 'text': 'Elastic not checked (no Elastic Kibana credential)'}) -%}
+{%- elif __windows_troubleshoot_agents.status | default(0) != 200 -%}
+  {%- set _ = f.append({'level': 'yellow', 'text': 'Could not ask Fleet about the Elastic agent (HTTP ' ~ __windows_troubleshoot_agents.status | default('?') ~ ')'}) -%}
+{%- elif not __windows_troubleshoot_agent -%}
+  {%- set _ = f.append({'level': 'red', 'text': 'No Elastic agent on this server - Elastic gets no data from it, so nothing can alert'}) -%}
+{%- else -%}
+  {%- set age = (now(utc=true) - (__windows_troubleshoot_agent.last_checkin[:19] | to_datetime('%Y-%m-%dT%H:%M:%S'))).total_seconds() | int -%}
+  {%- if __windows_troubleshoot_agent.status != 'online' or age > 300 -%}
+    {%- set _ = f.append({'level': 'red', 'text': 'Elastic agent is ' ~ __windows_troubleshoot_agent.status ~ ', last contact ' ~ (age // 60) ~ ' min ago - Elastic does not get current data, so nothing can alert'}) -%}
+  {%- else -%}
+    {%- set _ = f.append({'level': 'green', 'text': 'Elastic agent online, last contact ' ~ age ~ ' s ago'}) -%}
+  {%- endif -%}
+{%- endif -%}
+
+{%- set icon = {'red': '🔴', 'yellow': '🟡', 'green': '🟢', 'info': 'ℹ️'} -%}
+{%- set out = [] -%}
+{%- for level in ['red', 'yellow', 'green', 'info'] -%}
+  {%- for x in f if x.level == level -%}
+    {%- set _ = out.append({'level': level, 'text': x.text, 'line': icon[level] ~ ' ' ~ x.text}) -%}
+  {%- endfor -%}
+{%- endfor -%}
+{{ out | to_json }}

@@ -1,0 +1,7 @@
+---
+windows_iis_site: Default Web Site
+windows_iis_app_pool: DefaultAppPool
+# The certificate lifecycle renews at 15 days: fewer days left means renewal failed
+windows_iis_cert_min_days: 7
+# false = diagnose only reports, it does not fail when IIS is unhealthy
+windows_iis_diagnose_fail: true

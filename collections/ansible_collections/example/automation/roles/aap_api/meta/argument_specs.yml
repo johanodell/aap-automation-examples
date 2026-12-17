@@ -1,0 +1,65 @@
+---
+argument_specs:
+  launch:
+    short_description: Start a job template or workflow job template by name
+    description:
+      - Looks the template up by name and launches it with extra vars.
+      - Sets C(aap_api_launch_result) with the id of the new job.
+    options:
+      aap_api_launch_name:
+        type: str
+        required: true
+        description: Name of the job template or workflow job template.
+      aap_api_launch_type:
+        type: str
+        default: job_templates
+        choices: [job_templates, workflow_job_templates]
+        description: What kind of template to start.
+      aap_api_launch_extra_vars:
+        type: dict
+        default: {}
+        description: Extra vars for the job. The template must prompt for them or have a survey.
+      aap_api_host:
+        type: str
+        description: AAP URL. Defaults to the environment variable CONTROLLER_HOST.
+      aap_api_verify_ssl:
+        type: bool
+        description: Validate the certificate of AAP. Defaults to CONTROLLER_VERIFY_SSL, else true.
+  maintenance_window:
+    short_description: Open or close the maintenance window of inventory_hostname
+    description:
+      - Writes the window as host variables of the host in the inventory C(aap_api_maintenance_inventory).
+      - While a window is open, the alert triage starts no self-healing for the server.
+      - Writes nothing in check mode.
+    options:
+      aap_api_maintenance_action:
+        type: str
+        default: start
+        choices: [start, stop]
+        description: Open (start) or close (stop) the window.
+      aap_api_maintenance_minutes:
+        type: int
+        default: 60
+        description: Length of the window.
+      aap_api_maintenance_reason:
+        type: str
+        default: ""
+        description: Shown in the triage job when an alert is suppressed.
+      aap_api_maintenance_inventory:
+        type: str
+        default: Maintenance windows
+        description: Inventory that holds the windows.
+  maintenance_windows_info:
+    short_description: Read the open maintenance windows
+    description:
+      - Sets C(aap_api_maintenance_windows), a dict of host name to window.
+    options:
+      aap_api_maintenance_inventory:
+        type: str
+        default: Maintenance windows
+        description: Inventory that holds the windows.
+  running_jobs_info:
+    short_description: Read the jobs and workflows that are not finished
+    description:
+      - Sets C(aap_api_running_jobs), a list of id, name and extra_vars.
+    options: {}

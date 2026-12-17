@@ -1,0 +1,42 @@
+---
+argument_specs:
+  failed:
+    short_description: Failure step of a self-healing workflow
+    description:
+      - One ServiceNow incident per problem in C(repair_outcome_failed), with the error and
+        the link to the Elastic case.
+      - Publishes C(slack_text) and fails on purpose so the workflow ends red.
+    options:
+      repair_outcome_failed:
+        type: dict
+        default: {}
+        description: The artifact C(repair_failed) of the repair jobs.
+      repair_outcome_done:
+        type: dict
+        default: {}
+        description: The artifact C(repair_done), servers of the same run that were repaired.
+      repair_outcome_vm_name:
+        type: str
+        default: "?"
+        description: Servers of the workflow, for an incident when nothing was published.
+      repair_outcome_symptom:
+        type: str
+        default: repair
+        description: Symptom of the workflow, for an incident when nothing was published.
+      repair_outcome_aap_url:
+        type: str
+        description: AAP URL for the link to the workflow. Defaults to C(aap_url).
+  done:
+    short_description: Success step of a self-healing workflow
+    description:
+      - Resolves the ServiceNow incidents of the repaired problems, and the incident and
+        the Elastic case of an approved storm.
+    options:
+      repair_outcome_done:
+        type: dict
+        default: {}
+        description: The artifact C(repair_done) of the repair jobs.
+      repair_outcome_storm_key:
+        type: str
+        default: ""
+        description: Key of the storm when all its servers were repaired.

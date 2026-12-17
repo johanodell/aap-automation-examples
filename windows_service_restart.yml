@@ -1,0 +1,15 @@
+---
+# Restart an approved Windows service, by hand or from the workflow
+# "Windows - service self-healing".
+#
+# Survey:      vm_name, service_name
+# Credentials: Windows machine credential; optional Elastic Kibana
+- name: Restart an approved Windows service
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Restart the service
+      ansible.builtin.include_role:
+        name: example.automation.windows_service_restart
+      vars:
+        windows_service_restart_name: "{{ service_name }}"

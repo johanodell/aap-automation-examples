@@ -1,0 +1,14 @@
+---
+# Start IIS, the application pool and the site, then check HTTP and HTTPS.
+# Failure path of the workflow "Windows - IIS self-healing", or by hand.
+#
+# Survey:      vm_name
+# Credentials: Windows machine credential; optional Elastic Kibana
+- name: Remediate IIS
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Remediate IIS
+      ansible.builtin.include_role:
+        name: example.automation.windows_iis
+        tasks_from: remediate

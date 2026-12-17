@@ -1,0 +1,24 @@
+---
+# The alerts of the last seconds, from Event-Driven Ansible:
+# [{host, service | disk, state, rule, '@timestamp', ...}]
+alert_triage_alerts: []
+
+# true in the storm workflow after a person approved: repair all servers
+# (servers in maintenance are still left alone)
+alert_triage_approved: false
+
+# What repairs a symptom: the service name, or "disk"
+alert_triage_actions:
+  W3SVC: {type: workflow_job_templates, name: Windows - IIS self-healing}
+  W32Time: {type: workflow_job_templates, name: Windows - service self-healing}
+  Spooler: {type: workflow_job_templates, name: Windows - service self-healing}
+  disk: {type: workflow_job_templates, name: Windows - disk self-healing}
+
+# This many servers with the same symptom at once is a storm: one incident and one
+# question to a person, not one repair per server
+alert_triage_storm_hosts: 3
+alert_triage_storm_workflow: Windows - alert storm
+
+# Older alerts are ignored (a backlog after an outage). Kibana repeats the alert of a
+# problem that is still there.
+alert_triage_max_age_minutes: 15

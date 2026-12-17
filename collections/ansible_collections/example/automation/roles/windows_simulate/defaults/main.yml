@@ -1,0 +1,8 @@
+---
+# iis_outage | service_stop | disk_full | restore
+windows_simulate_failure: iis_outage
+windows_simulate_service: Spooler
+# disk_full: cleanup = an old temp file the cleanup removes, expand = a file the
+# cleanup cannot remove, so the workflow grows the disk
+windows_simulate_disk_mode: cleanup
+windows_simulate_disk_pct: 93

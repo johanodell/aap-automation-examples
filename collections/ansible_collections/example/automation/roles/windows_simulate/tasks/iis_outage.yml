@@ -1,0 +1,9 @@
+---
+- name: IIS outage - stop the web service
+  ansible.windows.win_service:
+    name: W3SVC
+    state: stopped
+
+- name: IIS outage - show it
+  ansible.builtin.debug:
+    msg: "FAILURE SIMULATED: W3SVC stopped on {{ inventory_hostname }}"

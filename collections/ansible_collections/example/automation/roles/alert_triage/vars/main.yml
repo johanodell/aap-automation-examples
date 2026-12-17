@@ -1,0 +1,11 @@
+---
+__alert_triage_backslash: '\'
+__alert_triage_now: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(now().timestamp() | int, utc=true) }}"
+__alert_triage_oldest: >-
+  {{ '%Y-%m-%dT%H:%M:%SZ' | strftime((now().timestamp() | int) - (alert_triage_max_age_minutes | int * 60), utc=true) }}
+__alert_triage_repairs_now: >-
+  {{ __alert_triage_repairs | default([]) | rejectattr('symptom', 'in', __alert_triage_storms | default([])) | list }}
+__alert_triage_repaired_hosts: >-
+  {{ __alert_triage_verdicts | selectattr('verdict', 'eq', 'repair') | map(attribute='host') | join(', ') or 'no server' }}
+__alert_triage_left_alone: >-
+  {{ __alert_triage_verdicts | rejectattr('verdict', 'eq', 'repair') | map(attribute='host') | join(', ') or 'none' }}

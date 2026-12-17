@@ -1,0 +1,4 @@
+---
+__itsm_incident_sn: "{{ itsm_incident_host | regex_replace('/+$', '') }}"
+__itsm_incident_open: >-
+  {{ __itsm_incident_found.records | default([]) | rejectattr('state', 'in', ['resolved', 'closed', 'canceled']) | list }}

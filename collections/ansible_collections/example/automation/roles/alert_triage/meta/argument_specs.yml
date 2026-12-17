@@ -1,0 +1,38 @@
+---
+argument_specs:
+  main:
+    short_description: Decide what to do with Windows alerts before any self-healing starts
+    description:
+      - Runs on localhost with the alerts Event-Driven Ansible collected. Per server and symptom
+        the verdict is one of C(old), C(unknown), C(maintenance), C(in progress), C(held),
+        C(repair) or C(storm).
+      - C(repair) starts the template of the symptom in C(alert_triage_actions).
+      - C(storm) (C(alert_triage_storm_hosts) or more servers with the same symptom) starts
+        the workflow C(alert_triage_storm_workflow) instead, which asks a person.
+      - Needs the credential "Red Hat Ansible Automation Platform"; ServiceNow and Elastic are optional.
+      - Publishes C(alert_triage) with set_stats.
+    options:
+      alert_triage_alerts:
+        type: list
+        elements: dict
+        required: true
+        description: Alerts with C(host) and C(service) or C(disk), from the rulebook.
+      alert_triage_approved:
+        type: bool
+        default: false
+        description: Set by the storm workflow after a person approved.
+      alert_triage_actions:
+        type: dict
+        description: Symptom (service name or C(disk)) to C({type, name}) of the template that repairs it.
+      alert_triage_storm_hosts:
+        type: int
+        default: 3
+        description: This many servers with the same symptom is a storm.
+      alert_triage_storm_workflow:
+        type: str
+        default: Windows - alert storm
+        description: Workflow started for a storm.
+      alert_triage_max_age_minutes:
+        type: int
+        default: 15
+        description: Older alerts are ignored.

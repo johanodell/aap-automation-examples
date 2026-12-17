@@ -1,0 +1,59 @@
+---
+# IIS health: W3SVC, HTTP on localhost and HTTPS. Fails when IIS is unhealthy, which
+# sends the self-healing workflow down its failure path to remediate.
+- name: Diagnose - read the IIS service
+  ansible.windows.win_service_info:
+    name: W3SVC
+  register: __windows_iis_service
+
+- name: Diagnose - check HTTP on localhost
+  ansible.windows.win_uri:
+    url: http://localhost/
+    status_code: 200
+    timeout: 5
+  register: __windows_iis_http
+  failed_when: false
+
+- name: Diagnose - check HTTPS and the certificate
+  ansible.builtin.include_tasks: https_check.yml
+
+- name: Diagnose - decide
+  ansible.builtin.set_fact:
+    windows_iis_healthy: >-
+      {{ __windows_iis_service.exists and __windows_iis_service.services[0].state == 'started'
+         and __windows_iis_http.status_code | default(0) == 200 and windows_iis_https_ok | bool }}
+
+- name: Diagnose - show the result
+  ansible.builtin.debug:
+    msg:
+      - "Service: {{ __windows_iis_service.services[0].state if __windows_iis_service.exists else 'missing' }}"
+      - "HTTP:    {{ __windows_iis_http.status_code | default('no answer', true) }}"
+      - "HTTPS:   {{ __windows_iis_https_text }}"
+      - "Healthy: {{ windows_iis_healthy }}"
+
+- name: Diagnose - write the diagnosis to the Elastic case
+  when: not windows_iis_healthy | bool
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ __windows_iis_case_key }}"
+    elastic_case_title: "{{ __windows_iis_case_title }}"
+    elastic_case_description: "{{ __windows_iis_case_description }}"
+    elastic_case_tags: "{{ __windows_iis_case_tags }}"
+    elastic_case_severity: high
+    elastic_case_status: in-progress
+    elastic_case_comment: |-
+      **Ansible diagnosis**:
+
+      - W3SVC: {{ __windows_iis_service.services[0].state if __windows_iis_service.exists else 'missing' }}
+      - HTTP on localhost: {{ __windows_iis_http.status_code | default('no answer', true) }}
+      - HTTPS: {{ __windows_iis_https_text }}
+
+      {{ 'The self-healing workflow repairs it next.' if awx_workflow_job_id is defined else 'Run the IIS repair to fix it.' }}
+
+- name: Diagnose - fail when IIS is unhealthy
+  ansible.builtin.assert:
+    that: windows_iis_healthy | bool
+    fail_msg: IIS is unhealthy - remediation required
+    quiet: true
+  when: windows_iis_diagnose_fail | bool

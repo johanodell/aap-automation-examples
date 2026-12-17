@@ -1,0 +1,27 @@
+---
+argument_specs:
+  main:
+    short_description: Cause a failure on a test server, to show the self-healing
+    description:
+      - C(iis_outage) stops W3SVC, C(service_stop) stops a service, C(disk_full) fills C:,
+        C(restore) undoes all of them.
+      - For test and demo servers only.
+    options:
+      windows_simulate_failure:
+        type: str
+        default: iis_outage
+        choices: [iis_outage, service_stop, disk_full, restore]
+        description: What to break.
+      windows_simulate_service:
+        type: str
+        default: Spooler
+        description: Service for C(service_stop).
+      windows_simulate_disk_mode:
+        type: str
+        default: cleanup
+        choices: [cleanup, expand]
+        description: C(cleanup) writes an old temp file the cleanup removes, C(expand) a file it cannot remove.
+      windows_simulate_disk_pct:
+        type: int
+        default: 93
+        description: How full C(C:) gets. Set it above the alert threshold.

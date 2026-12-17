@@ -1,0 +1,22 @@
+---
+# Failure node of the self-healing workflows (service, IIS, disk): one ServiceNow
+# incident per problem, then the job fails on purpose so the workflow ends red. Its
+# notification template sends slack_text to Slack.
+#
+# Extra vars:  repair_failed, repair_done (artifacts of the repair jobs), vm_name,
+#              triage_symptom
+# Credentials: ServiceNow; optional Elastic Kibana
+- name: Repair failed
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Open incidents
+      ansible.builtin.include_role:
+        name: example.automation.repair_outcome
+        tasks_from: failed
+      vars:
+        repair_outcome_failed: "{{ repair_failed | default({}) }}"
+        repair_outcome_done: "{{ repair_done | default({}) }}"
+        repair_outcome_vm_name: "{{ vm_name | default('?') }}"
+        repair_outcome_symptom: "{{ triage_symptom | default('repair') }}"

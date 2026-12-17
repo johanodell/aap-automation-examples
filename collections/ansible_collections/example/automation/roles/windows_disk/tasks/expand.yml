@@ -1,0 +1,117 @@
+---
+# Grow a disk until the drive is at most windows_disk_target_used_pct used, without a
+# restart. A disk can only grow, never shrink:
+#   - automatically up to +windows_disk_auto_max_growth_pct and windows_disk_auto_max_gib
+#   - above that the job fails with "approval needed": the self-healing workflow waits
+#     for a person to approve in AAP and runs this again with
+#     windows_disk_expand_approved=true. Between them the workflow runs this with
+#     windows_disk_approval_check=true: it only plans and succeeds when an approval
+#     would help, so a failure for another reason ends the workflow instead of asking
+#     for a pointless approval
+#   - never larger than windows_disk_max_gib
+# Check mode shows the plan without changing anything.
+- name: Expand - validate the input
+  ansible.builtin.include_tasks: validate.yml
+
+- name: Expand - the provider is supported
+  ansible.builtin.assert:
+    that: windows_disk_provider in ['openshift_virtualization']
+    fail_msg: "No disk expansion for provider {{ windows_disk_provider }} yet - add tasks/expand_{{ windows_disk_provider }}.yml"
+    quiet: true
+
+- name: Expand
+  block:
+    - name: Expand - read the disk layout in Windows
+      ansible.windows.win_powershell:
+        parameters:
+          Drive: "{{ __windows_disk_drive[:1] }}"
+        script: "{{ lookup('ansible.builtin.file', 'read_disk.ps1') }}"
+      register: __windows_disk_before
+      check_mode: false   # read-only
+
+    - name: Expand - plan and grow the virtual disk
+      ansible.builtin.include_tasks: "expand_{{ windows_disk_provider }}.yml"
+
+    - name: Expand - extend the partition when Windows sees the new size
+      ansible.windows.win_powershell:
+        parameters:
+          Drive: "{{ __windows_disk_drive[:1] }}"
+          # check mode: the disk has not grown, so only report what the partition would get
+          DiskBytes: "{{ windows_disk_plan.new_gib * __windows_disk_gib if windows_disk_plan.grow_disk and not ansible_check_mode else 0 }}"
+          Remove: "{{ not ansible_check_mode }}"
+        script: "{{ lookup('ansible.builtin.file', 'extend_partition.ps1') }}"
+      when: windows_disk_plan.extend_partition
+      check_mode: false   # Remove=false in check mode
+
+    - name: Expand - read the disk layout again
+      ansible.windows.win_powershell:
+        parameters:
+          Drive: "{{ __windows_disk_drive[:1] }}"
+        script: "{{ lookup('ansible.builtin.file', 'read_disk.ps1') }}"
+      register: __windows_disk_after
+      check_mode: false
+
+    - name: Expand - report
+      ansible.builtin.debug:
+        msg: >-
+          {{ windows_disk_vm_name }} {{ __windows_disk_drive }} {{ windows_disk_plan.used_pct }}% used of
+          {{ (__windows_disk_before.result.VolumeBytes / __windows_disk_gib) | round(1) }} GiB ->
+          {{ (100 * __windows_disk_after.result.UsedBytes / __windows_disk_after.result.VolumeBytes) | round(1) }}% used of
+          {{ (__windows_disk_after.result.VolumeBytes / __windows_disk_gib) | round(1) }} GiB
+          {{ '(check mode: nothing changed)' if ansible_check_mode else '' }}
+
+    - name: Expand - target reached
+      ansible.builtin.assert:
+        that: 100 * __windows_disk_after.result.UsedBytes / __windows_disk_after.result.VolumeBytes <= windows_disk_target_used_pct | float + 1
+        fail_msg: "{{ __windows_disk_drive }} is still above {{ windows_disk_target_used_pct }}% used"
+        quiet: true
+      when: not ansible_check_mode
+
+  rescue:
+    - name: Expand - write what stopped it to the Elastic case
+      when: not windows_disk_approval_check | bool   # the expand job before has written it
+      ansible.builtin.include_role:
+        name: example.automation.elastic_case
+      vars:
+        __windows_disk_needs_approval: "{{ ansible_failed_task.name == 'Expand - approval needed for a large expansion' }}"
+        elastic_case_key: "{{ __windows_disk_case_key }}"
+        elastic_case_title: "{{ __windows_disk_case_title }}"
+        elastic_case_status: "{{ 'in-progress' if __windows_disk_needs_approval | bool and awx_workflow_job_id is defined else 'open' }}"
+        elastic_case_comment: >-
+          {%- if __windows_disk_needs_approval | bool -%}
+          **Approval needed**: growing `{{ __windows_disk_drive }}` from {{ windows_disk_plan.current_gib }} to
+          {{ windows_disk_plan.new_gib }} GiB is more than the automatic limit
+          (+{{ windows_disk_auto_max_growth_pct }}% / {{ windows_disk_auto_max_gib }} GiB).
+          {{ 'Approve or deny the step "Approve disk expansion" in the workflow linked below.' if awx_workflow_job_id is defined
+             else 'Run again with windows_disk_expand_approved=true to grow it.' }}
+          {%- else -%}
+          **Disk not grown**: {{ __windows_disk_error }} A person needs to look at it.
+          {%- endif -%}
+
+    - name: Expand - fail the job
+      ansible.builtin.fail:
+        msg: "{{ __windows_disk_drive }} on {{ inventory_hostname }}: {{ __windows_disk_error }}"
+
+- name: Expand - write the result to the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ __windows_disk_case_key }}"
+    elastic_case_title: "{{ __windows_disk_case_title }}"
+    elastic_case_status: closed
+    elastic_case_comment: >-
+      **Ansible grew {{ __windows_disk_drive }}**{{ ' (approved in AAP)' if windows_disk_expand_approved | bool else '' }}:
+      {{ windows_disk_plan.used_pct }}% used of {{ (__windows_disk_before.result.VolumeBytes / __windows_disk_gib) | round(1) }} GiB ->
+      {{ (100 * __windows_disk_after.result.UsedBytes / __windows_disk_after.result.VolumeBytes) | round(1) }}% used of
+      {{ (__windows_disk_after.result.VolumeBytes / __windows_disk_gib) | round(1) }} GiB
+      (disk {{ windows_disk_plan.current_gib }} -> {{ windows_disk_plan.new_gib }} GiB).
+
+- name: Expand - publish the result
+  ansible.builtin.set_stats:
+    data:
+      disk_expand:
+        host: "{{ windows_disk_vm_name }}"
+        drive: "{{ __windows_disk_drive }}"
+        gib_before: "{{ windows_disk_plan.current_gib }}"
+        gib_after: "{{ windows_disk_plan.new_gib }}"
+        used_pct_after: "{{ (100 * __windows_disk_after.result.UsedBytes / __windows_disk_after.result.VolumeBytes) | round(1) }}"

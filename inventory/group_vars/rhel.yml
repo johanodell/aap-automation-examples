@@ -1,0 +1,4 @@
+---
+# RHEL hosts over SSH with an automation account that can become root.
+ansible_become: true
+ansible_become_method: ansible.builtin.sudo

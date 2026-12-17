@@ -1,0 +1,54 @@
+---
+# Open or close the maintenance window of inventory_hostname. A window always has an
+# end, so a job that dies half-way never leaves a server unwatched for good.
+# Writes nothing in check mode.
+- name: Maintenance window - write it through the AAP API
+  when: not ansible_check_mode
+  delegate_to: localhost
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    __aap_api_until: >-
+      {{ '%Y-%m-%dT%H:%M:%SZ' | strftime((now().timestamp() | int)
+         + ((aap_api_maintenance_minutes | int * 60) if aap_api_maintenance_action == 'start' else 0), utc=true) }}
+    __aap_api_window:
+      maintenance_until: "{{ __aap_api_until }}"
+      maintenance_reason: "{{ aap_api_maintenance_reason }}"
+      maintenance_by: "{{ awx_user_name | default('ansible-playbook') }}, job {{ awx_job_id | default('-') }}"
+  module_defaults:
+    ansible.builtin.uri:
+      headers: "{{ __aap_api_headers }}"
+      validate_certs: "{{ aap_api_verify_ssl }}"
+      body_format: json
+  block:
+    - name: Maintenance window - check the connection
+      ansible.builtin.include_tasks: connection.yml
+
+    - name: Maintenance window - find the inventory
+      ansible.builtin.uri:
+        url: "{{ __aap_api_url }}/inventories/?name={{ aap_api_maintenance_inventory | urlencode }}"
+      register: __aap_api_inventory
+      failed_when: __aap_api_inventory.status != 200 or __aap_api_inventory.json.count != 1
+
+    - name: Maintenance window - find the server
+      ansible.builtin.uri:
+        url: "{{ __aap_api_url }}/inventories/{{ __aap_api_inventory.json.results[0].id }}/hosts/?name={{ inventory_hostname | lower }}"
+      register: __aap_api_host
+
+    - name: Maintenance window - write it
+      ansible.builtin.uri:
+        url: >-
+          {{ __aap_api_url }}/{{ 'hosts/' ~ __aap_api_host.json.results[0].id if __aap_api_host.json.count
+             else 'inventories/' ~ __aap_api_inventory.json.results[0].id ~ '/hosts' }}/
+        method: "{{ 'PATCH' if __aap_api_host.json.count else 'POST' }}"
+        body:
+          name: "{{ inventory_hostname | lower }}"
+          variables: "{{ __aap_api_window | to_json }}"
+        status_code: [200, 201]
+      changed_when: true
+
+    - name: Maintenance window - result
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: {{ 'no self-healing until ' ~ __aap_api_until if aap_api_maintenance_action == 'start'
+          else 'maintenance window closed, alerts are acted on again' }}

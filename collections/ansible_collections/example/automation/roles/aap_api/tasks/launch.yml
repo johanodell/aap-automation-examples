@@ -1,0 +1,32 @@
+---
+# Start a job template or workflow by name. Out: aap_api_launch_result {id, url}
+- name: Launch - check the connection
+  ansible.builtin.include_tasks: connection.yml
+
+- name: Launch - find the template
+  ansible.builtin.uri:
+    url: "{{ __aap_api_url }}/{{ aap_api_launch_type }}/?name={{ aap_api_launch_name | urlencode }}"
+    headers: "{{ __aap_api_headers }}"
+    validate_certs: "{{ aap_api_verify_ssl }}"
+  register: __aap_api_template
+  failed_when: __aap_api_template.status != 200 or __aap_api_template.json.count != 1
+  check_mode: false
+
+- name: Launch - start it
+  ansible.builtin.uri:
+    url: "{{ __aap_api_url }}/{{ aap_api_launch_type }}/{{ __aap_api_template.json.results[0].id }}/launch/"
+    method: POST
+    headers: "{{ __aap_api_headers }}"
+    validate_certs: "{{ aap_api_verify_ssl }}"
+    body_format: json
+    body:
+      extra_vars: "{{ aap_api_launch_extra_vars }}"
+    status_code: [201]
+  register: __aap_api_launched
+  changed_when: true
+
+- name: Launch - remember the job
+  ansible.builtin.set_fact:
+    aap_api_launch_result:
+      id: "{{ __aap_api_launched.json.id | default(0) }}"
+      name: "{{ aap_api_launch_name }}"

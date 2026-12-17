@@ -1,0 +1,28 @@
+---
+- name: Problem - ServiceNow incident
+  ansible.builtin.include_role:
+    name: example.automation.itsm_incident
+  vars:
+    itsm_incident_key: "repair/{{ __repair_outcome_problem.key }}"
+    itsm_incident_create: true
+    itsm_incident_update: false
+    itsm_incident_title: "{{ __repair_outcome_problem.title }} - automatic repair failed"
+    itsm_incident_description: |-
+      {{ __repair_outcome_problem.error }}
+
+      {{ ('Elastic case: ' ~ __repair_outcome_problem.case_url) if __repair_outcome_problem.case_url else '' }}
+      {{ ('AAP workflow: ' ~ __repair_outcome_workflow_url) if __repair_outcome_workflow_url else '' }}
+    itsm_incident_note: Ansible could not repair this. A person needs to look at it.
+
+- name: Problem - remember the links
+  ansible.builtin.set_fact:
+    __repair_outcome_links: >-
+      {{ __repair_outcome_links | default([]) + [__repair_outcome_problem.title
+         ~ ((' <' ~ itsm_incident_result.url ~ '|' ~ itsm_incident_result.number ~ '>')
+            if itsm_incident_result | default({}) else ' (no incident)')
+         ~ ((' <' ~ __repair_outcome_problem.case_url ~ '|Elastic case>') if __repair_outcome_problem.case_url else '')] }}
+    __repair_outcome_lines: >-
+      {{ __repair_outcome_lines | default([]) + [__repair_outcome_problem.title,
+         'ServiceNow:   ' ~ ((itsm_incident_result.number ~ '  ' ~ itsm_incident_result.url)
+                             if itsm_incident_result | default({}) else 'no incident'),
+         'Elastic case: ' ~ (__repair_outcome_problem.case_url or 'no case')] }}

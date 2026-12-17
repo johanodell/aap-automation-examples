@@ -1,0 +1,156 @@
+---
+# Troubleshooting when users complain but nothing alerted. READ-ONLY: changes nothing
+# on the server, so it can be given to people without admin rights on the servers (in
+# AAP they only need execute on the template). Collects in about a minute and writes a
+# report with red/yellow/green findings to the job output and an Elastic case:
+#   1. from outside   web page status and response time, ports, as AAP sees them
+#   2. on the server  CPU, memory, disks, pending reboot, automatic services that are
+#                     not running, errors in the event logs, IIS sites, application
+#                     pools, 5xx answers, certificates of the HTTPS bindings
+#   3. dependencies   domain controller, DNS, time offset, domain trust and
+#                     windows_troubleshoot_dependencies, reached FROM the server
+#   4. changes        restarts and their reason, patches and software of the last week
+#   5. monitoring     is the Elastic agent online - a silent agent is why nothing alerted
+
+# ---- 2. on the server -----------------------------------------------------------------
+- name: Server - read load, disks, services, event log, restarts and recent changes
+  ansible.windows.win_powershell:
+    depth: 5   # nested lists (the default 2 turns them into text)
+    parameters:
+      Hours: "{{ windows_troubleshoot_lookback_hours | int }}"
+      IgnoreServices: "{{ windows_troubleshoot_ignore_services }}"
+    script: "{{ lookup('ansible.builtin.file', 'server.ps1') }}"
+  register: __windows_troubleshoot_snap
+  check_mode: false   # read-only, also in check mode
+
+- name: IIS - read the details
+  when: __windows_troubleshoot_snap.output[0].iis_installed
+  block:
+    - name: IIS - read the application pools
+      microsoft.iis.web_app_pool_info:
+      register: __windows_troubleshoot_pools
+
+    - name: IIS - read the websites and bindings
+      microsoft.iis.website_info:
+      register: __windows_troubleshoot_sites
+
+    - name: IIS - read the certificates of the HTTPS bindings
+      ansible.windows.win_certificate_info:
+        thumbprint: "{{ item }}"
+        store_location: LocalMachine
+        store_name: My
+      loop: >-
+        {{ __windows_troubleshoot_sites.site | map(attribute='bindings') | flatten | selectattr('protocol', 'eq', 'https')
+           | map(attribute='certificate_hash') | select | unique | list }}
+      register: __windows_troubleshoot_certs
+
+    - name: IIS - count the error answers (5xx) in the IIS and HTTP.sys logs
+      ansible.windows.win_powershell:
+        depth: 5
+        parameters:
+          Hours: "{{ windows_troubleshoot_lookback_hours | int }}"
+        script: "{{ lookup('ansible.builtin.file', 'iis_logs.ps1') }}"
+      register: __windows_troubleshoot_iis_logs
+      check_mode: false
+
+# ---- 3. dependencies, seen from the server ------------------------------------------
+- name: Dependencies - test the domain controller, DNS, time and domain trust from the server
+  ansible.windows.win_powershell:
+    depth: 5
+    parameters:
+      Domain: "{{ __windows_troubleshoot_snap.output[0].domain }}"
+      Extra: "{{ windows_troubleshoot_dependencies }}"
+    script: "{{ lookup('ansible.builtin.file', 'dependencies.ps1') }}"
+  register: __windows_troubleshoot_deps
+  check_mode: false
+
+# ---- 1. from outside, as AAP sees the server ----------------------------------------
+- name: From outside - test the ports
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
+    port: "{{ item }}"
+    timeout: 3
+  loop: >-
+    {{ ([80, 443] if __windows_troubleshoot_snap.output[0].iis_installed else []) + [3389]
+       + windows_troubleshoot_extra_ports }}
+  register: __windows_troubleshoot_ports
+  failed_when: false
+  delegate_to: localhost
+
+- name: From outside - choose the page to test
+  ansible.builtin.set_fact:
+    __windows_troubleshoot_web_url: >-
+      {{ windows_troubleshoot_check_url if windows_troubleshoot_check_url | length > 0 else
+         ('https://' ~ (ansible_host | default(inventory_hostname)) ~ '/') if __windows_troubleshoot_https | length > 0
+         else ('http://' ~ (ansible_host | default(inventory_hostname)) ~ '/') if __windows_troubleshoot_snap.output[0].iis_installed
+         else '' }}
+  vars:
+    __windows_troubleshoot_https: >-
+      {{ __windows_troubleshoot_sites.site | default([]) | map(attribute='bindings') | flatten
+         | selectattr('protocol', 'eq', 'https') | list }}
+
+- name: From outside - request the web page
+  when: __windows_troubleshoot_web_url | length > 0
+  ansible.builtin.uri:
+    url: "{{ __windows_troubleshoot_web_url }}"
+    validate_certs: false   # the certificate is checked on the server
+    status_code: "{{ range(100, 600) | list }}"
+    timeout: 15
+    follow_redirects: none
+  register: __windows_troubleshoot_http
+  failed_when: false
+  delegate_to: localhost
+
+# ---- 5. monitoring ------------------------------------------------------------------
+- name: Monitoring - ask Fleet about the Elastic agent of the server
+  when: windows_troubleshoot_kibana_url | length > 0
+  ansible.builtin.uri:
+    url: >-
+      {{ windows_troubleshoot_kibana_url | regex_replace('/+$', '') }}/api/fleet/agents?perPage=20&kuery={{
+         ('local_metadata.host.name:"' ~ inventory_hostname | lower ~ '"') | urlencode }}
+    headers:
+      Authorization: "ApiKey {{ windows_troubleshoot_api_key }}"
+    ca_path: "{{ windows_troubleshoot_ca_path | default(omit, true) }}"
+  register: __windows_troubleshoot_agents
+  failed_when: false
+  no_log: true
+  delegate_to: localhost
+  check_mode: false
+
+# ---- findings -----------------------------------------------------------------------
+- name: Findings - the newest enrolled agent
+  ansible.builtin.set_fact:
+    __windows_troubleshoot_agent: >-
+      {{ (__windows_troubleshoot_agents.json['items'] | default([]) | rejectattr('status', 'in', ['unenrolled', 'uninstalled'])
+          | sort(attribute='last_checkin') | last) | default({}, true) }}
+
+- name: Findings - red, yellow, green
+  ansible.builtin.set_fact:
+    __windows_troubleshoot_findings: "{{ lookup('ansible.builtin.template', 'findings.json.j2') | from_json }}"
+
+- name: Findings - report
+  ansible.builtin.debug:
+    msg: "{{ __windows_troubleshoot_findings | map(attribute='line') | list }}"
+
+- name: Findings - write the report to the Elastic case
+  ansible.builtin.include_role:
+    name: example.automation.elastic_case
+  vars:
+    elastic_case_key: "{{ inventory_hostname }}/troubleshooting"
+    elastic_case_id: "{{ windows_troubleshoot_case_id }}"
+    elastic_case_create: always
+    elastic_case_title: >-
+      {{ inventory_hostname }}: {{ windows_troubleshoot_complaint if windows_troubleshoot_complaint | length > 0 else 'reported problem' }}
+    elastic_case_description: >-
+      Troubleshooting of `{{ inventory_hostname }}`{{ (' after a report: *' ~ windows_troubleshoot_complaint ~ '*')
+      if windows_troubleshoot_complaint | length > 0 else '' }}. The reports from Ansible are in the comments.
+    elastic_case_tags: [windows, ansible, troubleshooting, "host:{{ inventory_hostname }}"]
+    elastic_case_severity: "{{ 'high' if __windows_troubleshoot_findings | selectattr('level', 'eq', 'red') | list else 'medium' }}"
+    elastic_case_comment: "{{ lookup('ansible.builtin.template', 'report.md.j2') }}"
+
+- name: Findings - publish the result for workflows
+  ansible.builtin.set_stats:
+    data:
+      troubleshoot: >-
+        {{ {inventory_hostname: {'red': __windows_troubleshoot_findings | selectattr('level', 'eq', 'red') | map(attribute='text') | list,
+                                 'case': (elastic_case_result | default({})).url | default('')}} }}

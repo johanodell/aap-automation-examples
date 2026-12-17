@@ -1,0 +1,27 @@
+---
+argument_specs:
+  main:
+    short_description: Report an alert storm and hand the decision to a person
+    description:
+      - Writes one ServiceNow incident and one Elastic case for the storm and publishes
+        C(slack_text) with the links, for the notification template of the job.
+      - The next node of the workflow is an approval - approve repairs all servers,
+        deny opens a maintenance window.
+    options:
+      alert_storm_servers:
+        type: list
+        elements: str
+        required: true
+        description: The servers with the symptom.
+      alert_storm_symptom:
+        type: str
+        required: true
+        description: The symptom, for example C(W3SVC) or C(disk C:).
+      alert_storm_alerts:
+        type: list
+        elements: dict
+        default: []
+        description: The alerts, for the table in the case.
+      alert_storm_aap_url:
+        type: str
+        description: AAP URL for the link to the approval. Defaults to C(aap_url).

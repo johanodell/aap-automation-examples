@@ -1,0 +1,18 @@
+---
+# Break something on a TEST server to show the self-healing: Elastic alerts, Event-Driven
+# Ansible starts the triage and the workflow repairs it.
+#
+# Survey:      vm_name, simulate_failure (iis_outage | service_stop | disk_full | restore),
+#              service_name (service_stop), disk_mode (cleanup | expand)
+# Credentials: Windows machine credential
+- name: Simulate a failure
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Simulate
+      ansible.builtin.include_role:
+        name: example.automation.windows_simulate
+      vars:
+        windows_simulate_failure: "{{ simulate_failure | default('iis_outage') }}"
+        windows_simulate_service: "{{ service_name | default('Spooler') }}"
+        windows_simulate_disk_mode: "{{ disk_mode | default('cleanup') }}"

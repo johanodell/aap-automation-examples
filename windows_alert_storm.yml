@@ -1,0 +1,19 @@
+---
+# First node of the workflow "Windows - alert storm": one ServiceNow incident, one
+# Elastic case and slack_text with the links. The next node is an approval:
+# approve = triage again with triage_approved=true, deny = maintenance window.
+#
+# Extra vars from the triage: vm_name, triage_symptom, eda_alerts
+# Credentials: optional Elastic Kibana, ServiceNow
+- name: Alert storm
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Report the storm
+      ansible.builtin.include_role:
+        name: example.automation.alert_storm
+      vars:
+        alert_storm_servers: "{{ vm_name.split(',') | sort }}"
+        alert_storm_symptom: "{{ triage_symptom }}"
+        alert_storm_alerts: "{{ eda_alerts | default([]) }}"

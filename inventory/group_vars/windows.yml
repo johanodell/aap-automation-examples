@@ -1,0 +1,12 @@
+---
+# Windows hosts over WinRM (PSRP) with a domain account and Kerberos.
+# A domain account keeps working after CIS hardening, which denies local accounts
+# network logon. The credential in AAP is a Machine credential with user@DOMAIN.
+ansible_connection: psrp
+ansible_port: 5986
+ansible_psrp_protocol: https
+ansible_psrp_auth: kerberos
+ansible_psrp_cert_validation: validate
+# Busy servers and reboots make WinRM slow to answer
+ansible_psrp_read_timeout: 120
+ansible_psrp_operation_timeout: 100
