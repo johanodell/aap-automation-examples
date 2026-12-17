@@ -30,6 +30,7 @@
   loop: "{{ ad_users_groups }}"
   loop_control:
     label: "{{ item.name }}"
+  register: __ad_users_groups_result
 
 # so "must change password" is only set for new users, not every run
 - name: Find the existing users
@@ -54,10 +55,12 @@
     password_expired: "{{ true if item.username not in __ad_users_names else omit }}"  # noqa: jinja[invalid]
     enabled: "{{ item.enabled | default(true) }}"
     groups:
-      add: "{{ item.groups | default([]) }}"
+      # in check mode the new groups do not exist yet
+      add: "{{ item.groups | default([]) | difference(__ad_users_groups_new if ansible_check_mode else []) }}"
     state: "{{ item.state | default('present') }}"
   vars:
     __ad_users_names: "{{ __ad_users_existing.objects | map(attribute='sAMAccountName') | list }}"
+    __ad_users_groups_new: "{{ __ad_users_groups_result.results | select('changed') | map(attribute='item.name') | list }}"
   loop: "{{ ad_users_list }}"
   loop_control:
     label: "{{ item.username }}"

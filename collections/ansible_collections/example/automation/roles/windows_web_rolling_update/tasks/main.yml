@@ -132,5 +132,8 @@
 - name: Report the server
   ansible.builtin.debug:
     msg: >-
-      {{ inventory_hostname }}: {{ 'version ' ~ windows_web_rolling_update_version if windows_web_rolling_update_action == 'content'
-      else (windows_patch_result.kbs | default([]) | length) ~ ' updates installed' }}, back in the pool
+      {{ inventory_hostname }}: {{ 'check mode, would ' if ansible_check_mode else '' }}{{
+      ('deploy ' if ansible_check_mode else '') ~ 'version ' ~ windows_web_rolling_update_version
+      if windows_web_rolling_update_action == 'content'
+      else (windows_patch_result.kbs | default([]) | length) ~ ' updates ' ~ ('missing' if ansible_check_mode else 'installed') }}{{
+      '' if ansible_check_mode else ', back in the pool' }}

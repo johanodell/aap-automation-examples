@@ -16,7 +16,9 @@
         Server certificate: {{ __windows_certificate_status }}, valid until {{ __windows_certificate_not_after or '-' }}
         ({{ __windows_certificate_thumbprint or 'none' }})
       - "IIS HTTPS: {{ lookup('ansible.builtin.template', 'iis_status.j2') | trim }}"
-      - "Export to {{ windows_certificate_export_share }}\\{{ __windows_certificate_fqdn }}: {{ __windows_certificate_export_status }}"
+      - >-
+        Export{{ (' to ' ~ windows_certificate_export_share ~ '\\' ~ __windows_certificate_fqdn)
+        if windows_certificate_export_share else '' }}: {{ __windows_certificate_export_status }}
       - >-
         Old certificates {{ 'to remove' if ansible_check_mode else 'removed' }}:
         {{ __windows_certificate_removed.results | default([]) | select('changed') | list | length }}

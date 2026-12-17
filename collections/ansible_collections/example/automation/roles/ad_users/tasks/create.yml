@@ -63,7 +63,7 @@
 
 - name: Create - home folder on the file server
   when: ad_users_home_server | length > 0
-  delegate_to: "{{ ad_users_home_server }}"
+  delegate_to: "{{ ad_users_home_server or inventory_hostname }}"   # delegate_to is read even when skipped
   block:
     - name: Create - create the home folder
       ansible.windows.win_file:
