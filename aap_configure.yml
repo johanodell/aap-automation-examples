@@ -5,6 +5,20 @@
 # Ansible project, decision environment and rulebook activations.
 # Uses the validated collection infra.aap_configuration (dispatch role).
 #
+# WARNING: this changes a shared platform. An object with the same name as one in
+# aap_config/ is UPDATED to match the file - its fields, survey, credentials and
+# injectors are replaced, without a question. Credential types and execution
+# environments are global, so they can belong to other teams. Agree with the owner of
+# the AAP platform before the first run, and run it against a test platform or a
+# dedicated organization first.
+#
+# Guard: before anything changes, the play looks for objects with the same names that
+# exist already, and stops with a list of them. Rename yours in aap_config/, or, when
+# the platform owner agrees that they may be replaced, run again with
+#   -e aap_config_allow_update=true
+# The job template "AAP - Configure from Git" sets it, because it runs after the first
+# run, when the objects are this repository's own.
+#
 # First run, from a laptop:
 #   cp aap_config/vault.yml.example aap_config/vault.yml   # fill in, then
 #   ansible-vault encrypt aap_config/vault.yml
@@ -14,11 +28,28 @@
 # runs the same thing whenever aap_config/ changes - schedule it or start it from CI.
 #
 # Only one part: --tags credentials, job_templates, workflow_job_templates, ...
-# (the tags of infra.aap_configuration.dispatch).
+# (the tags of infra.aap_configuration.dispatch). The guard always runs.
 - name: Configure Ansible Automation Platform
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    aap_config_allow_update: false
+    # What the guard looks for. org: true = the name only has to be unique in the organization
+    aap_config_guard_checks:
+      - {api: controller/v2, endpoint: credential_types, var: controller_credential_types, org: false}
+      - {api: controller/v2, endpoint: execution_environments, var: controller_execution_environments, org: false}
+      - {api: controller/v2, endpoint: credentials, var: controller_credentials, org: true}
+      - {api: controller/v2, endpoint: projects, var: controller_projects, org: true}
+      - {api: controller/v2, endpoint: inventories, var: controller_inventories, org: true}
+      - {api: controller/v2, endpoint: job_templates, var: controller_templates, org: true}
+      - {api: controller/v2, endpoint: workflow_job_templates, var: controller_workflows, org: true}
+      - {api: eda/v1, endpoint: credential-types, var: eda_credential_types, org: false}
+      - {api: eda/v1, endpoint: eda-credentials, var: eda_credentials, org: false}
+      - {api: eda/v1, endpoint: projects, var: eda_projects, org: false}
+      - {api: eda/v1, endpoint: decision-environments, var: eda_decision_environments, org: false}
+      - {api: eda/v1, endpoint: activations, var: eda_rulebook_activations, org: false}
+    aap_config_use_token: "{{ aap_token | default('', true) | length > 0 }}"
   pre_tasks:
     - name: Read the configuration
       ansible.builtin.include_vars:
@@ -35,6 +66,63 @@
           Create aap_config/vault.yml from vault.yml.example (encrypted with ansible-vault), and give the
           AAP connection (AAP credential in a job, or AAP_HOSTNAME/AAP_USERNAME/AAP_PASSWORD locally)
         quiet: true
+      tags: always
+
+    - name: Guard - the objects of aap_config/
+      ansible.builtin.set_fact:
+        aap_config_guard_items: >-
+          {%- set out = [] -%}
+          {%- for c in aap_config_guard_checks -%}
+          {%-   for o in lookup('ansible.builtin.vars', c.var, default=[]) -%}
+          {%-     if o.state | default('present') != 'absent' -%}
+          {%-       set org = o.organization | default(aap_org) -%}
+          {%-       set org = org.name if org is mapping else org -%}
+          {%-       set _ = out.append({'api': c.api, 'endpoint': c.endpoint, 'name': o.name, 'org': org if c.org else ''}) -%}
+          {%-     endif -%}
+          {%-   endfor -%}
+          {%- endfor -%}
+          {{ out }}
+      when: not aap_config_allow_update | bool
+      tags: always
+
+    - name: Guard - look for objects with the same names in AAP
+      ansible.builtin.uri:
+        url: >-
+          {{ aap_hostname | regex_replace('/+$', '') }}/api/{{ item.api }}/{{ item.endpoint }}/?name={{ item.name | urlencode }}{{
+          ('&organization__name=' ~ (item.org | urlencode)) if item.org else '' }}
+        headers: "{{ {'Authorization': 'Bearer ' ~ aap_token} if aap_config_use_token else {} }}"
+        url_username: "{{ omit if aap_config_use_token else aap_username }}"
+        url_password: "{{ omit if aap_config_use_token else aap_password }}"
+        force_basic_auth: "{{ not aap_config_use_token }}"
+        validate_certs: "{{ aap_validate_certs | default(true) | bool }}"
+      loop: "{{ aap_config_guard_items }}"
+      loop_control:
+        label: "{{ item.endpoint }}: {{ item.name }}"
+      register: aap_config_guard_found
+      check_mode: false
+      when: not aap_config_allow_update | bool
+      tags: always
+
+    - name: Guard - stop if any of them exist already
+      ansible.builtin.assert:
+        that: aap_config_guard_existing | length == 0
+        fail_msg: |-
+          These objects exist in AAP already and would be UPDATED to match aap_config/:
+          {% for e in aap_config_guard_existing %}
+            - {{ e }}
+          {% endfor %}
+          They may belong to someone else - credential types and execution environments are
+          shared by all organizations. Check with the owner of the AAP platform. Then rename
+          yours in aap_config/, or run again with -e aap_config_allow_update=true.
+        success_msg: Nothing in AAP has the same name as an object of aap_config/
+      vars:
+        aap_config_guard_existing: >-
+          {%- set out = [] -%}
+          {%- for r in aap_config_guard_found.results if r.json.count > 0 -%}
+          {%-   set _ = out.append(r.item.endpoint ~ ': ' ~ r.item.name) -%}
+          {%- endfor -%}
+          {{ out }}
+      when: not aap_config_allow_update | bool
       tags: always
   roles:
     - role: infra.aap_configuration.dispatch

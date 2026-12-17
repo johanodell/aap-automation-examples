@@ -1295,3 +1295,5 @@ controller_templates:
     ask_variables_on_launch: false
     ask_job_type_on_launch: true
     ask_limit_on_launch: false
+    extra_vars:
+      aap_config_allow_update: true

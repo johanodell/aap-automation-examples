@@ -1,6 +1,8 @@
 ---
 # Settings for aap_configure.yml. Change these for your platform; the secrets are in
 # vault.yml (copy vault.yml.example, fill it in, encrypt it with ansible-vault).
+# The organization for everything below. It must exist - preferably one of its own,
+# so the names do not meet those of other teams (agree on it with the platform owner)
 aap_org: Default
 
 # The Git repository of this project, used by the AAP and EDA projects

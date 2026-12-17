@@ -109,7 +109,26 @@ together.
 2. **Execution environments.** Build
    [execution-environments/automation](execution-environments/automation) (everything
    except PQC) with `ansible-builder`, and push it to your registry.
-3. **Configure AAP from Git.** Change [aap_config/aap_settings.yml](aap_config/aap_settings.yml)
+3. **Configure AAP from Git.**
+
+   > **Warning: this changes a shared platform.** `aap_configure.yml` makes AAP look
+   > like `aap_config/`. An object that has the same name as one in the files is
+   > **updated to match, without a question**: its fields, survey, credentials or
+   > injectors are replaced. Credential types and execution environments are shared
+   > by all organizations, so they can belong to other teams.
+   >
+   > - **Talk to the owner of the AAP platform before the first run.** Agree on the
+   >   organization, the names and who owns what from then on.
+   > - Run it against a test platform first, or in an organization of its own
+   >   (`aap_org` in `aap_settings.yml`).
+   > - The playbook has a guard. Before anything changes, it looks for objects with
+   >   the same names and stops with a list of them. Rename yours in `aap_config/`, or,
+   >   if the platform owner agrees that they may be replaced, run again with
+   >   `-e aap_config_allow_update=true`. The job template *AAP - Configure from Git*
+   >   sets that variable, because it only runs after the first run, when the objects
+   >   are this repository's own.
+
+   Change [aap_config/aap_settings.yml](aap_config/aap_settings.yml)
    (organization, Git URL, EE images). Copy `aap_config/vault.yml.example` to
    `aap_config/vault.yml`, fill it in and encrypt it with `ansible-vault`. Then run once:
 
