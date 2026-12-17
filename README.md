@@ -10,6 +10,12 @@ Windows servers and clients, and a post-quantum cryptography (PQC) discovery dem
 Everything here has run against real Windows Server 2022, Windows 11, RHEL 9 and
 RHEL 10 machines.
 
+> **Examples, not a product.** This repository is not ready for production use. It
+> holds examples for trying out use cases and as a starting point for your own
+> automation. Review and adapt the content to your environment, your security
+> requirements and your change process before you use it on production systems.
+> Always start with check mode against test hosts.
+
 The repository is an `ansible-creator` playbook project:
 
 - **Playbooks** in the root are thin. They pick the hosts, map survey answers to
@@ -134,6 +140,25 @@ read what the configuration does or set it up by hand:
 - the job templates
 - the workflow diagrams
 - the Event-Driven Ansible setup
+
+## Platform-specific parts
+
+The examples were built on Windows and RHEL virtual machines on **Red Hat OpenShift
+Virtualization**, with HAProxy as the load balancer. Most of the content does not
+depend on that. It talks to the operating system. A few parts talk to the platform,
+though. If you use another hypervisor or cloud (VMware vSphere, Hyper-V, Nutanix,
+Azure, AWS), replace those parts with tasks for your platform:
+
+| Where | What is platform-specific | How to replace it |
+|---|---|---|
+| windows_disk, `expand` (*Windows - Disk expand*, disk self-healing workflow) | Grows the virtual disk through the OpenShift Virtualization API (`kubernetes.core`), then extends the partition in Windows | Add `tasks/expand_<provider>.yml` (for example with `vmware.vmware` or `azure.azcollection`) and set `windows_disk_provider`. The Windows part stays the same |
+| *OpenShift Virtualization* credential and the `kubernetes.core` collection in the EE | Access to the cluster for the disk expansion | Use the credential and collection of your platform |
+| windows_time_sync, `windows_time_sync_rtc_is_utc` | KVM/KubeVirt gives the VM a UTC clock | Leave it `false` on VMware and Hyper-V |
+| windows_web_rolling_update, `windows_web_rolling_update_lb_provider` | Drains and enables servers in HAProxy | Add `tasks/lb_<provider>_read.yml`, `_set.yml`, `_wait_drained.yml` and `_wait_up.yml` for your load balancer (F5, NetScaler, ...) |
+| inventory/hosts.yml | Static hosts | Use the dynamic inventory of your platform (vCenter, Azure, OpenShift Virtualization, CMDB) with the same group names |
+
+Use the same approach for anything else that belongs to the platform rather than to
+the guest, such as snapshots before patching.
 
 ## Conventions
 
