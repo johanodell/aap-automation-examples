@@ -155,6 +155,9 @@
         {{ __cis_drift_after.stdout_lines | default([]) | select('search', ' (fail|error)$') | map('split', ' ') | map('first') | list }}
       trail: "{{ __cis_drift_trail.stdout_lines | default([]) }}"
       backup: "{{ __cis_drift_backup.stdout | default('') }}"
+
+- name: Remediate - build the report
+  ansible.builtin.set_fact:
     __cis_drift_report: "{{ lookup('ansible.builtin.template', 'report.md.j2') }}"
 
 - name: Remediate - report
