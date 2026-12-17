@@ -1,0 +1,3 @@
+pypsrp[kerberos]
+jmespath
+kubernetes

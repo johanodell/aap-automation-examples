@@ -1,0 +1,14 @@
+---
+# certified (Automation Hub)
+collections:
+  - name: ansible.windows
+  - name: ansible.posix
+  - name: microsoft.ad
+  - name: microsoft.iis
+  - name: servicenow.itsm
+  - name: kubernetes.core
+  - name: ansible.platform        # AAP configuration as code (aap_configure.yml)
+  - name: ansible.controller
+  - name: ansible.eda
+  # validated
+  - name: infra.aap_configuration

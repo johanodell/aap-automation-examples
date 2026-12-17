@@ -1,7 +1,7 @@
 ---
 # Change files on a TEST server like an attacker would and run the AIDE check at once.
 #
-# Survey:      vm_name, aide_simulate (trojan | dropper | protected | all)
+# Survey:      vm_name, aide_change (trojan | dropper | protected | all)
 # Credentials: Machine (become)
 - name: AIDE - simulate unwanted file changes
   hosts: "{{ vm_name }}"

@@ -175,3 +175,6 @@ cython_debug/
 
 # Ansible
 .ansible/
+
+# AAP configuration secrets - commit only once encrypted (ansible-vault)
+aap_config/vault.yml

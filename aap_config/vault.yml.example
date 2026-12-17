@@ -1,0 +1,35 @@
+---
+# Copy to vault.yml, fill in, then: ansible-vault encrypt aap_config/vault.yml
+# Never commit vault.yml unencrypted (it is in .gitignore until it is encrypted -
+# remove that line once your team has agreed on a vault password).
+vault_windows_user: svc-ansible@EXAMPLE.COM
+vault_windows_password: change-me
+vault_rhel_user: ansible
+vault_rhel_ssh_key: |
+  -----BEGIN OPENSSH PRIVATE KEY-----
+  ...
+  -----END OPENSSH PRIVATE KEY-----
+vault_aap_host: https://aap.example.com
+vault_aap_user: svc-automation
+vault_aap_password: change-me
+vault_kibana_url: https://kibana.example.com
+vault_kibana_api_key: change-me
+vault_kibana_ca_cert: ""
+vault_servicenow_host: https://example.service-now.com
+vault_servicenow_user: svc-ansible
+vault_servicenow_password: change-me
+vault_kafka_bootstrap: kafka.example.com:9093
+vault_kafka_ca_cert: ""
+vault_kafka_client_cert: ""
+vault_kafka_client_key: ""
+vault_kafka_eda_host: kafka.example.com
+vault_kafka_eda_port: "9093"
+vault_kafka_eda_user: eda
+vault_kafka_eda_password: change-me
+vault_openshift_api: https://api.openshift.example.com:6443
+vault_openshift_token: change-me
+vault_cert_export_password: change-me
+vault_ad_join_user: svc-domainjoin@EXAMPLE.COM
+vault_ad_join_password: change-me
+# the password that opens this file, stored in AAP so the job can read it
+vault_password_for_aap_config: change-me

@@ -1,0 +1,40 @@
+---
+# Configuration as code: makes Ansible Automation Platform look like aap_config/ -
+# credential types, credentials, execution environments, the project and inventories,
+# every job template and workflow of this repository, schedules and the Event-Driven
+# Ansible project, decision environment and rulebook activations.
+# Uses the validated collection infra.aap_configuration (dispatch role).
+#
+# First run, from a laptop:
+#   cp aap_config/vault.yml.example aap_config/vault.yml   # fill in, then
+#   ansible-vault encrypt aap_config/vault.yml
+#   export AAP_HOSTNAME=https://aap.example.com AAP_USERNAME=admin AAP_PASSWORD=...
+#   ansible-navigator run aap_configure.yml --ask-vault-pass      (or ansible-playbook)
+# After that: the job template "AAP - Configure from Git" (credentials AAP and Vault)
+# runs the same thing whenever aap_config/ changes - schedule it or start it from CI.
+#
+# Only one part: --tags credentials, job_templates, workflow_job_templates, ...
+# (the tags of infra.aap_configuration.dispatch).
+- name: Configure Ansible Automation Platform
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  pre_tasks:
+    - name: Read the configuration
+      ansible.builtin.include_vars:
+        dir: aap_config
+        files_matching: '^[a-z_]+\.yml$'
+      tags: always
+
+    - name: The secrets are there
+      ansible.builtin.assert:
+        that:
+          - vault_windows_user is defined
+          - aap_hostname | length > 0
+        fail_msg: >-
+          Create aap_config/vault.yml from vault.yml.example (encrypted with ansible-vault), and give the
+          AAP connection (AAP credential in a job, or AAP_HOSTNAME/AAP_USERNAME/AAP_PASSWORD locally)
+        quiet: true
+      tags: always
+  roles:
+    - role: infra.aap_configuration.dispatch

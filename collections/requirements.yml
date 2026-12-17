@@ -9,3 +9,8 @@ collections:
   - name: microsoft.iis
   - name: servicenow.itsm
   - name: kubernetes.core
+  # aap_configure.yml (configuration as code)
+  - name: ansible.platform
+  - name: ansible.controller
+  - name: ansible.eda
+  - name: infra.aap_configuration    # validated

@@ -1,0 +1,1297 @@
+---
+# infra.aap_configuration data - see README.md in this folder.
+# Job templates. Every template asks for the job type, so check mode is one click.
+controller_templates:
+  - name: Windows - Alert triage
+    description: 'Started by Event-Driven Ansible: decides per alert - repair, storm, old or unknown'
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_alert_triage.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - AAP - automation
+      - Elastic Kibana
+      - ServiceNow
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+  - name: Windows - Alert storm notice
+    description: One incident and one case for the same problem on many servers
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_alert_storm.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Elastic Kibana
+      - ServiceNow
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+  - name: Windows - Maintenance window
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_maintenance_window.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - AAP - automation
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Maintenance window
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Action
+          question_description: ''
+          variable: maintenance_action
+          type: multiplechoice
+          required: true
+          choices:
+            - start
+            - stop
+          default: start
+        - question_name: Minutes
+          question_description: ''
+          variable: maintenance_minutes
+          type: integer
+          required: true
+          default: 60
+          min: 1
+          max: 1440
+        - question_name: Reason
+          question_description: ''
+          variable: maintenance_reason
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - Restart service
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_service_restart.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Restart service
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Service
+          question_description: ''
+          variable: service_name
+          type: text
+          required: true
+          default: Spooler
+          min: 0
+          max: 1024
+  - name: Windows - IIS diagnose
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_iis_diagnose.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - IIS diagnose
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - IIS remediate
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_iis_remediate.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - IIS remediate
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - IIS verify
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_iis_verify.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - IIS verify
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - Disk cleanup
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_disk_cleanup.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Disk cleanup
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Drive
+          question_description: ''
+          variable: disk_drive
+          type: text
+          required: true
+          default: 'C:'
+          min: 0
+          max: 1024
+  - name: Windows - Disk expand
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_disk_expand.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - OpenShift Virtualization
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Disk expand
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Drive
+          question_description: ''
+          variable: disk_drive
+          type: text
+          required: true
+          default: 'C:'
+          min: 0
+          max: 1024
+  - name: Windows - Repair failed
+    description: Last node of the self-healing workflows when the repair did not work
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_repair_failed.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - ServiceNow
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+  - name: Windows - Repair done
+    description: Last node of the self-healing workflows when the repair worked
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_repair_done.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - ServiceNow
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+  - name: Windows - Troubleshoot
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_troubleshoot.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - Elastic Kibana
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Troubleshoot
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: What do the users see?
+          question_description: ''
+          variable: complaint
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Hours to look back
+          question_description: ''
+          variable: lookback_hours
+          type: integer
+          required: true
+          default: 4
+          min: 1
+          max: 72
+        - question_name: URL to test (optional)
+          question_description: ''
+          variable: check_url
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Elastic case id (optional)
+          question_description: ''
+          variable: case_id
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - Simulate failure
+    description: 'Demo and test: break something on a test server'
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_simulate_failure.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Simulate failure
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Failure
+          question_description: ''
+          variable: simulate_failure
+          type: multiplechoice
+          required: true
+          choices:
+            - iis_outage
+            - service_stop
+            - disk_full
+            - restore
+          default: iis_outage
+        - question_name: Service (service_stop)
+          question_description: ''
+          variable: service_name
+          type: text
+          required: false
+          default: Spooler
+          min: 0
+          max: 1024
+        - question_name: Disk (disk_full)
+          question_description: ''
+          variable: disk_mode
+          type: multiplechoice
+          required: true
+          choices:
+            - cleanup
+            - expand
+          default: cleanup
+  - name: RHEL - CIS drift watch
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: rhel_cis_drift_watch.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - RHEL - automation account
+      - Kafka client - RHEL servers
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: RHEL - CIS drift watch
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: rhel
+          min: 0
+          max: 1024
+        - question_name: State
+          question_description: ''
+          variable: cis_watch_state
+          type: multiplechoice
+          required: true
+          choices:
+            - apply
+            - remove
+          default: apply
+  - name: RHEL - CIS drift remediate
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: rhel_cis_drift_remediate.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - RHEL - automation account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: RHEL - CIS drift remediate
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Area
+          question_description: ''
+          variable: cis_area
+          type: multiplechoice
+          required: true
+          choices:
+            - all
+            - ssh
+            - sudo
+            - sysctl
+            - accounts
+            - audit
+          default: all
+        - question_name: Mode
+          question_description: ''
+          variable: cis_mode
+          type: multiplechoice
+          required: true
+          choices:
+            - remediate
+            - check
+          default: remediate
+  - name: RHEL - CIS drift simulate
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: rhel_cis_drift_simulate.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - RHEL - automation account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: RHEL - CIS drift simulate
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Change
+          question_description: ''
+          variable: cis_simulate
+          type: multiplechoice
+          required: true
+          choices:
+            - ssh
+            - sysctl
+            - sudo
+          default: ssh
+  - name: RHEL - AIDE watch
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: rhel_aide_watch.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - RHEL - automation account
+      - Kafka client - RHEL servers
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: RHEL - AIDE watch
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: rhel
+          min: 0
+          max: 1024
+        - question_name: State
+          question_description: ''
+          variable: aide_state
+          type: multiplechoice
+          required: true
+          choices:
+            - apply
+            - remove
+          default: apply
+        - question_name: Check interval (systemd)
+          question_description: ''
+          variable: aide_interval
+          type: text
+          required: true
+          default: 30min
+          min: 0
+          max: 1024
+  - name: RHEL - AIDE remediate
+    description: Started by the workflow RHEL - AIDE file integrity (vm_name, aide_action, aide_event_body)
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: rhel_aide_remediate.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - RHEL - automation account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+  - name: RHEL - AIDE simulate
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: rhel_aide_simulate.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - RHEL - automation account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: RHEL - AIDE simulate
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Change
+          question_description: ''
+          variable: aide_change
+          type: multiplechoice
+          required: true
+          choices:
+            - trojan
+            - dropper
+            - protected
+            - all
+          default: trojan
+  - name: RHEL - Protected content
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: rhel_protected_content.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - RHEL - automation account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: RHEL - Protected content
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: rhel
+          min: 0
+          max: 1024
+  - name: Windows - Health check
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_health_check.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Health check
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Incident (optional)
+          question_description: ''
+          variable: health_incident
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - Patch
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_patch.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - AAP - automation
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Patch
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Source
+          question_description: ''
+          variable: patch_source
+          type: multiplechoice
+          required: true
+          choices:
+            - default
+            - windows_update
+            - share
+          default: default
+        - question_name: Batch size (serial)
+          question_description: ''
+          variable: patch_batch
+          type: text
+          required: true
+          default: 50%
+          min: 0
+          max: 1024
+  - name: Windows - Certificates
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_certificates.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - Certificate export
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Certificates
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Renew now regardless
+          question_description: ''
+          variable: cert_force_renew
+          type: multiplechoice
+          required: true
+          choices: &id001
+            - 'false'
+            - 'true'
+          default: 'false'
+        - question_name: Export share (optional)
+          question_description: ''
+          variable: cert_export_share
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - Web rolling update
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_web_rolling_update.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - AAP - automation
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Web rolling update
+      description: ''
+      spec:
+        - question_name: Action
+          question_description: ''
+          variable: web_action
+          type: multiplechoice
+          required: true
+          choices:
+            - content
+            - patch
+          default: content
+        - question_name: Version
+          question_description: ''
+          variable: web_version
+          type: multiplechoice
+          required: true
+          choices:
+            - v1
+            - v2
+            - v3
+            - v3-broken
+          default: v2
+  - name: Windows - Web content
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_web_content.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Web content
+      description: ''
+      spec:
+        - question_name: Version
+          question_description: ''
+          variable: web_version
+          type: multiplechoice
+          required: true
+          choices:
+            - v1
+            - v2
+            - v3
+          default: v1
+  - name: Windows - Local groups
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_local_groups.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Local groups
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - Uninstall software
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_software_uninstall.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Uninstall software
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Display name (as in Apps & features)
+          question_description: ''
+          variable: software_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+  - name: AD - Users
+    description: OUs, groups and users from vars/ad_users.yml
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_ad_users.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: AD - Users
+      description: ''
+      spec:
+        - question_name: Initial password for new users
+          question_description: ''
+          variable: ad_users_password
+          type: password
+          required: true
+          default: ''
+          min: 8
+          max: 128
+  - name: AD - Create user
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_ad_user_create.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: AD - Create user
+      description: ''
+      spec:
+        - question_name: First name
+          question_description: ''
+          variable: firstname
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Surname
+          question_description: ''
+          variable: surname
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Initial password
+          question_description: ''
+          variable: password
+          type: password
+          required: true
+          default: ''
+          min: 8
+          max: 128
+        - question_name: Groups
+          question_description: ''
+          variable: groups_to_join
+          type: multiselect
+          required: false
+          choices:
+            - Windows-Admins
+            - Helpdesk
+            - Web-Developers
+          default: ''
+        - question_name: Request number (optional)
+          question_description: ''
+          variable: ticket
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: File server for a home folder (optional)
+          question_description: ''
+          variable: home_server
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - AD join
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_ad_join.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+      - AD join account
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - AD join
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: New computer name (optional, one host)
+          question_description: ''
+          variable: new_hostname
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+  - name: Windows - Time sync
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_time_sync.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Time sync
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: windows
+          min: 0
+          max: 1024
+  - name: Windows - File server
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_file_server.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - File server
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: file_servers
+          min: 0
+          max: 1024
+  - name: Windows - Software repository
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_software_repository.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Software repository
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: file_servers
+          min: 0
+          max: 1024
+        - question_name: Only list what is missing
+          question_description: ''
+          variable: skip_download
+          type: multiplechoice
+          required: true
+          choices: *id001
+          default: 'false'
+  - name: Windows - Client apps
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_client_apps.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - Client apps
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: windows_clients
+          min: 0
+          max: 1024
+        - question_name: Applications
+          question_description: ''
+          variable: windows_client_apps_install
+          type: multiselect
+          required: false
+          choices:
+            - chrome
+            - 7zip
+            - notepadplusplus
+            - vscode
+            - teams
+          default: 'chrome
+
+            7zip
+
+            notepadplusplus
+
+            vscode
+
+            teams'
+  - name: Windows - WSUS server
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_wsus_server.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - WSUS server
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: wsus_servers
+          min: 0
+          max: 1024
+        - question_name: Days in the test ring before production
+          question_description: ''
+          variable: promote_after_days
+          type: integer
+          required: true
+          default: 7
+          min: 0
+          max: 60
+  - name: Windows - WSUS client
+    description: ''
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: windows_wsus_client.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - Windows - domain account
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: Windows - WSUS client
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Update ring
+          question_description: ''
+          variable: wsus_ring
+          type: multiplechoice
+          required: true
+          choices:
+            - production
+            - test
+          default: production
+  - name: PQC - Discover (demo)
+    description: DEMO ONLY - unsupported community collection pqc.ansible, no certified content. Read-only.
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: pqc_discover.yml
+    inventory: Automation examples
+    execution_environment: PQC EE (demo)
+    credentials:
+      - RHEL - automation account
+      - Windows login (PQC)
+      - Elastic Kibana
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: PQC - Discover (demo)
+      description: ''
+      spec:
+        - question_name: Linux hosts
+          question_description: ''
+          variable: pqc_linux_hosts
+          type: text
+          required: true
+          default: rhel
+          min: 0
+          max: 1024
+        - question_name: Windows hosts
+          question_description: ''
+          variable: pqc_windows_hosts
+          type: text
+          required: true
+          default: windows
+          min: 0
+          max: 1024
+        - question_name: Judge the profiles at (YYYY-MM-DD, empty = today)
+          question_description: ''
+          variable: pqc_as_of
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+  - name: PQC - Remediate RHEL 9 (demo)
+    description: 'DEMO ONLY - unsupported community collection pqc.ansible, no certified content. '
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: pqc_remediate_rhel9.yml
+    inventory: Automation examples
+    execution_environment: PQC EE (demo)
+    credentials:
+      - RHEL - automation account
+      - Elastic Kibana
+    ask_variables_on_launch: true
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: PQC - Remediate RHEL 9 (demo)
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: rhel
+          min: 0
+          max: 1024
+        - question_name: Mode
+          question_description: ''
+          variable: pqc_mode
+          type: multiplechoice
+          required: true
+          choices:
+            - dry_run
+            - apply
+            - revert
+          default: dry_run
+        - question_name: Hosts per batch
+          question_description: ''
+          variable: pqc_serial
+          type: integer
+          required: true
+          default: 2
+          min: 1
+          max: 50
+  - name: AAP - Configure from Git
+    description: 'Configuration as code: makes AAP look like aap_config/ (infra.aap_configuration)'
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    playbook: aap_configure.yml
+    inventory: Automation examples
+    execution_environment: Automation examples EE
+    credentials:
+      - AAP - automation
+      - Vault - AAP configuration
+    ask_variables_on_launch: false
+    ask_job_type_on_launch: true
+    ask_limit_on_launch: false

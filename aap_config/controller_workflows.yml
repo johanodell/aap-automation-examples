@@ -1,0 +1,297 @@
+---
+# infra.aap_configuration data - see README.md in this folder.
+# Workflows. Repair jobs publish repair_failed/repair_done with set_stats; the last
+# nodes read them.
+controller_workflows:
+  - name: Windows - service self-healing
+    description: Restart the service; incident when it does not work
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: restart
+        unified_job_template: Windows - Restart service
+        success_nodes:
+          - done
+        failure_nodes:
+          - failed
+      - identifier: done
+        unified_job_template: Windows - Repair done
+      - identifier: failed
+        unified_job_template: Windows - Repair failed
+  - name: Windows - IIS self-healing
+    description: Diagnose, repair and verify IIS
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: diagnose
+        unified_job_template: Windows - IIS diagnose
+        success_nodes:
+          - done
+        failure_nodes:
+          - remediate
+      - identifier: remediate
+        unified_job_template: Windows - IIS remediate
+        always_nodes:
+          - verify
+      - identifier: verify
+        unified_job_template: Windows - IIS verify
+        success_nodes:
+          - done
+        failure_nodes:
+          - failed
+      - identifier: done
+        unified_job_template: Windows - Repair done
+      - identifier: failed
+        unified_job_template: Windows - Repair failed
+  - name: Windows - disk self-healing
+    description: Clean up, grow the disk, ask a person before a large expansion
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: cleanup
+        unified_job_template: Windows - Disk cleanup
+        success_nodes:
+          - done
+        failure_nodes:
+          - expand
+      - identifier: expand
+        unified_job_template: Windows - Disk expand
+        success_nodes:
+          - done
+        failure_nodes:
+          - expand_check
+      - identifier: expand_check
+        unified_job_template: Windows - Disk expand
+        extra_data:
+          disk_expand_approval_check: true
+        success_nodes:
+          - approval
+        failure_nodes:
+          - failed
+      - identifier: approval
+        approval_node:
+          name: Approve a large disk expansion
+          description: The expansion is larger than the automatic limit
+          timeout: 3600
+        success_nodes:
+          - expand_approved
+      - identifier: expand_approved
+        unified_job_template: Windows - Disk expand
+        extra_data:
+          disk_expand_approved: true
+        success_nodes:
+          - done
+        failure_nodes:
+          - failed
+      - identifier: done
+        unified_job_template: Windows - Repair done
+      - identifier: failed
+        unified_job_template: Windows - Repair failed
+  - name: Windows - alert storm
+    description: 'The same problem on many servers: one incident, one question to a person'
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: notice
+        unified_job_template: Windows - Alert storm notice
+        always_nodes:
+          - approval
+      - identifier: approval
+        approval_node:
+          name: Repair all servers of the storm?
+          description: 'Approve: repair them all. Deny: maintenance window instead.'
+          timeout: 3600
+        success_nodes:
+          - triage
+        failure_nodes:
+          - maintenance
+      - identifier: triage
+        unified_job_template: Windows - Alert triage
+        extra_data:
+          triage_approved: true
+      - identifier: maintenance
+        unified_job_template: Windows - Maintenance window
+        extra_data:
+          maintenance_action: start
+  - name: RHEL - AIDE file integrity
+    description: Restore what Ansible can; a person decides about the rest
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: restore
+        unified_job_template: RHEL - AIDE remediate
+        extra_data:
+          aide_action: restore
+        failure_nodes:
+          - approval
+      - identifier: approval
+        approval_node:
+          name: Accept the remaining file changes?
+          description: 'Approve: accept into the baseline. Deny or timeout: quarantine.'
+          timeout: 3600
+        success_nodes:
+          - accept
+        failure_nodes:
+          - reject
+      - identifier: accept
+        unified_job_template: RHEL - AIDE remediate
+        extra_data:
+          aide_action: accept
+      - identifier: reject
+        unified_job_template: RHEL - AIDE remediate
+        extra_data:
+          aide_action: reject
+  - name: PQC - Remediate RHEL 9 (demo)
+    description: DEMO ONLY - unsupported community collection pqc.ansible, no certified content. Dry run, approval, apply,
+      discover again
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: dry_run
+        unified_job_template: PQC - Remediate RHEL 9 (demo)
+        extra_data:
+          pqc_mode: dry_run
+        success_nodes:
+          - approval
+      - identifier: approval
+        approval_node:
+          name: Apply the PQ crypto-policy?
+          description: See the dry run for the hosts and the change
+          timeout: 3600
+        success_nodes:
+          - apply
+      - identifier: apply
+        unified_job_template: PQC - Remediate RHEL 9 (demo)
+        extra_data:
+          pqc_mode: apply
+        success_nodes:
+          - discover
+      - identifier: discover
+        unified_job_template: PQC - Discover (demo)
+    survey_enabled: true
+    survey_spec:
+      name: PQC - Remediate RHEL 9 (demo)
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: Host or inventory group
+          variable: vm_name
+          type: text
+          required: true
+          default: rhel
+          min: 0
+          max: 1024
+  - name: Windows - New server
+    description: 'Build a new server: AD join, time, WSUS, local groups, health check'
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: join
+        unified_job_template: Windows - AD join
+        success_nodes:
+          - time
+      - identifier: time
+        unified_job_template: Windows - Time sync
+        success_nodes:
+          - wsus
+      - identifier: wsus
+        unified_job_template: Windows - WSUS client
+        success_nodes:
+          - groups
+      - identifier: groups
+        unified_job_template: Windows - Local groups
+        success_nodes:
+          - health
+      - identifier: health
+        unified_job_template: Windows - Health check
+    survey_enabled: true
+    survey_spec:
+      name: Windows - New server
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: The new server (inventory name)
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: New computer name (optional)
+          question_description: ''
+          variable: new_hostname
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Update ring
+          question_description: ''
+          variable: wsus_ring
+          type: multiplechoice
+          required: true
+          choices:
+            - production
+            - test
+          default: test
+  - name: Windows - New client
+    description: 'Build a new Windows 11 client: AD join, applications, WSUS'
+    organization: "{{ aap_org }}"
+    inventory: Automation examples
+    ask_variables_on_launch: true
+    allow_simultaneous: true
+    simplified_workflow_nodes:
+      - identifier: join
+        unified_job_template: Windows - AD join
+        success_nodes:
+          - apps
+      - identifier: apps
+        unified_job_template: Windows - Client apps
+        success_nodes:
+          - wsus
+      - identifier: wsus
+        unified_job_template: Windows - WSUS client
+    survey_enabled: true
+    survey_spec:
+      name: Windows - New client
+      description: ''
+      spec:
+        - question_name: Server(s)
+          question_description: The new client (inventory name)
+          variable: vm_name
+          type: text
+          required: true
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: New computer name (optional)
+          question_description: ''
+          variable: new_hostname
+          type: text
+          required: false
+          default: ''
+          min: 0
+          max: 1024
+        - question_name: Update ring
+          question_description: ''
+          variable: wsus_ring
+          type: multiplechoice
+          required: true
+          choices:
+            - production
+            - test
+          default: production

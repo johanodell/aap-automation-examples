@@ -1,0 +1,49 @@
+---
+# infra.aap_configuration data - see README.md in this folder.
+# Execution environments, the project, the inventories and their source.
+controller_execution_environments:
+  - name: Automation examples EE
+    description: Windows (PSRP/Kerberos), RHEL, OpenShift, ServiceNow, AAP - execution-environments/automation
+    image: "{{ aap_ee_image }}"
+    pull: missing
+    credential: "{{ aap_ee_registry_credential or omit }}"
+    organization: "{{ aap_org }}"
+  - name: PQC EE (demo)
+    description: DEMO ONLY - unsupported community collection pqc.ansible - execution-environments/pqc
+    image: "{{ aap_ee_pqc_image }}"
+    pull: missing
+    credential: "{{ aap_ee_registry_credential or omit }}"
+    organization: "{{ aap_org }}"
+
+controller_projects:
+  - name: Automation examples
+    description: Playbooks, roles and rulebooks of this repository
+    organization: "{{ aap_org }}"
+    scm_type: git
+    scm_url: "{{ aap_project_url }}"
+    scm_branch: "{{ aap_project_branch }}"
+    credential: "{{ aap_project_scm_credential or omit }}"
+    scm_update_on_launch: false
+    scm_delete_on_update: false
+    default_environment: Automation examples EE
+    wait: true
+
+controller_inventories:
+  - name: Automation examples
+    description: Hosts and variables from inventory/ in Git
+    organization: "{{ aap_org }}"
+  # one host per server in maintenance, written by the role aap_api - no job runs on it
+  - name: Maintenance windows
+    description: Servers in maintenance (maintenance_until, maintenance_reason, maintenance_by)
+    organization: "{{ aap_org }}"
+
+controller_inventory_sources:
+  - name: Automation examples - inventory/hosts.yml
+    inventory: Automation examples
+    organization: "{{ aap_org }}"
+    source: scm
+    source_project: Automation examples
+    source_path: inventory/hosts.yml
+    overwrite: true
+    overwrite_vars: true
+    update_on_launch: false

@@ -1,0 +1,29 @@
+---
+# Settings for aap_configure.yml. Change these for your platform; the secrets are in
+# vault.yml (copy vault.yml.example, fill it in, encrypt it with ansible-vault).
+aap_org: Default
+
+# The Git repository of this project, used by the AAP and EDA projects
+aap_project_url: https://git.example.com/automation/aap-automation-examples.git
+aap_project_branch: main
+# Source Control credential for a private repository, empty for a public one
+aap_project_scm_credential: ""
+
+# Execution and decision environments (build the two EEs from execution-environments/)
+aap_ee_image: registry.example.com/automation/automation-examples-ee:latest
+aap_ee_pqc_image: registry.example.com/automation/pqc-ee:latest
+aap_ee_registry_credential: ""            # Container Registry credential, empty = public
+aap_de_image: registry.redhat.io/ansible-automation-platform-27/de-supported-rhel9:latest
+
+# Schedules are created disabled; true when the jobs work in your environment
+aap_schedules_enabled: false
+# Rulebook activations are created disabled; true when Kafka and the topics exist
+aap_activations_enabled: false
+
+# Connection: the "Red Hat Ansible Automation Platform" credential injects aap_hostname,
+# aap_username, aap_password and aap_validate_certs when this runs as a job template.
+# On a laptop: export AAP_HOSTNAME / AAP_USERNAME / AAP_PASSWORD instead.
+aap_hostname: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') }}"
+aap_username: "{{ lookup('ansible.builtin.env', 'AAP_USERNAME') }}"
+aap_password: "{{ lookup('ansible.builtin.env', 'AAP_PASSWORD') }}"
+aap_validate_certs: true

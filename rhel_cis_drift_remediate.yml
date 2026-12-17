@@ -4,7 +4,7 @@
 # rhel_cis_drift.yml) with drift_events, or by hand with cis_area.
 #
 # Survey / extra vars: vm_name, cis_area (ssh | sudo | sysctl | accounts | audit | all),
-#                      cis_drift_mode (remediate | check), drift_events (from EDA)
+#                      cis_mode (remediate | check), drift_events (from EDA)
 # Credentials:         Machine (become); optional Elastic Kibana
 - name: CIS drift - check and repair
   hosts: "{{ vm_name }}"

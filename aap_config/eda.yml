@@ -1,0 +1,85 @@
+---
+# infra.aap_configuration data - see README.md in this folder.
+# Event-Driven Ansible: the rulebooks in extensions/eda/rulebooks/ read Kafka and start
+# the templates and workflows above. Activations are created disabled until Kafka works
+# (aap_activations_enabled).
+eda_credential_types:
+  - name: Kafka (EDA)
+    description: SCRAM user and cluster CA for the Kafka source of the rulebooks
+    inputs:
+      fields:
+        - {id: kafka_host, type: string, label: Bootstrap host}
+        - {id: kafka_port, type: string, label: Port}
+        - {id: kafka_username, type: string, label: SCRAM user}
+        - {id: kafka_password, type: string, label: SCRAM password, secret: true}
+        - {id: kafka_ca, type: string, label: Cluster CA (PEM), multiline: true}
+    injectors:
+      file:
+        template.kafka_ca: !unsafe "{{ kafka_ca }}"
+      extra_vars:
+        kafka_host: !unsafe "{{ kafka_host }}"
+        kafka_port: !unsafe "{{ kafka_port }}"
+        kafka_username: !unsafe "{{ kafka_username }}"
+        kafka_password: !unsafe "{{ kafka_password }}"
+
+eda_credentials:
+  - name: Kafka (EDA)
+    organization: "{{ aap_org }}"
+    credential_type: Kafka (EDA)
+    inputs:
+      kafka_host: "{{ vault_kafka_eda_host }}"
+      kafka_port: "{{ vault_kafka_eda_port }}"
+      kafka_username: "{{ vault_kafka_eda_user }}"
+      kafka_password: "{{ vault_kafka_eda_password }}"
+      kafka_ca: "{{ vault_kafka_ca_cert }}"
+  - name: AAP (EDA)
+    description: Starts the job templates and workflows the rulebooks name
+    organization: "{{ aap_org }}"
+    credential_type: Red Hat Ansible Automation Platform
+    inputs:
+      host: "{{ vault_aap_host }}/api/controller/"
+      username: "{{ vault_aap_user }}"
+      password: "{{ vault_aap_password }}"
+      verify_ssl: true
+
+eda_projects:
+  - name: Automation examples
+    description: Rulebooks of this repository
+    organization: "{{ aap_org }}"
+    url: "{{ aap_project_url }}"
+    scm_branch: "{{ aap_project_branch }}"
+    credential: "{{ aap_project_eda_scm_credential | default(omit) }}"
+
+eda_decision_environments:
+  - name: Default decision environment
+    organization: "{{ aap_org }}"
+    image_url: "{{ aap_de_image }}"
+
+eda_rulebook_activations:
+  - name: Windows alerts
+    description: Windows alerts from Kafka - triage, self-healing, storms
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    rulebook: windows_alerts.yml
+    decision_environment: Default decision environment
+    eda_credentials: [Kafka (EDA), AAP (EDA)]
+    restart_policy: always
+    enabled: "{{ aap_activations_enabled }}"
+  - name: RHEL CIS drift
+    description: CIS-controlled settings changed by a person - check and repair
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    rulebook: rhel_cis_drift.yml
+    decision_environment: Default decision environment
+    eda_credentials: [Kafka (EDA), AAP (EDA)]
+    restart_policy: always
+    enabled: "{{ aap_activations_enabled }}"
+  - name: RHEL file integrity
+    description: AIDE found new differences - file integrity workflow
+    organization: "{{ aap_org }}"
+    project: Automation examples
+    rulebook: rhel_file_integrity.yml
+    decision_environment: Default decision environment
+    eda_credentials: [Kafka (EDA), AAP (EDA)]
+    restart_policy: always
+    enabled: "{{ aap_activations_enabled }}"
