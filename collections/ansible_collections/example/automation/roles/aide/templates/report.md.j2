@@ -8,13 +8,14 @@ Event from Kafka at {{ aide_event.time | default('?') }}: {{ aide_event.report |
 |---|---|---|---|---|
 {% for e in aide_result.before %}
 {% set left = aide_result.after | selectattr('path', 'eq', e.path) | list %}
+{% set pending_left = left | rejectattr('verdict', 'eq', 'update') | list %}
 {% set now_state =
      'quarantined' if e.path in aide_result.quarantined
-     else 'reinstalled' if (e.package and e.package in aide_result.reinstalled and not left)
-     else 'restored by Ansible' if (e.path in aide_result.redeployed
-                                     and e.path not in (__aide_after | map(attribute='path') | list))
      else 'accepted into the baseline' if aide_result.accepted
-     else 'still different' if left
+     else 'still different' if pending_left
+     else 'reinstalled' if (e.package and e.package in aide_result.reinstalled)
+     else 'restored by Ansible' if e.path in aide_result.redeployed
+     else 'an update, accepted with the next baseline' if left
      else 'ok' %}
 | `{{ e.path }}` | {{ e.change }} | {{ e.package or '-' }} | {{ e.verdict }} | {{ now_state }} |
 {% else %}
