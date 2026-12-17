@@ -1,0 +1,30 @@
+---
+# adcs = the AD CS enterprise CA (as the computer itself), digicert = DigiCert
+# CertCentral REST API (reissue on the existing order, or a new order)
+windows_certificate_source: adcs
+windows_certificate_template: WebServer
+windows_certificate_key_length: 2048
+windows_certificate_renew_days: "{{ 30 if windows_certificate_source == 'digicert' else 15 }}"
+windows_certificate_force_renew: false
+windows_certificate_warn_days: 30           # reported as expiring
+# default the server's FQDN; for digicert a public name
+windows_certificate_common_name: ""
+# SANs; empty = FQDN + short name (adcs with the FQDN as name) or the common name
+windows_certificate_dns_names: []
+windows_certificate_iis_site: Default Web Site
+
+# Export for systems that cannot fetch their own certificate: one folder per server
+# on the share, e.g. \\files.example.com\certs$. Empty = no export.
+windows_certificate_export_share: ""
+windows_certificate_export_formats: [pfx, pem]
+windows_certificate_export_password: ""     # for the PFX - from a credential
+
+windows_certificate_digicert_api_url: https://www.digicert.com/services/v2
+windows_certificate_digicert_api_key: ""    # from a credential
+windows_certificate_digicert_org_id: ""     # for new orders
+windows_certificate_digicert_product: ssl_basic
+windows_certificate_digicert_order_years: 1
+windows_certificate_digicert_skip_approval: true
+windows_certificate_digicert_wait_minutes: 10
+# issuers that belong to DigiCert - marks a certificate as a DigiCert server certificate
+windows_certificate_digicert_issuer_regex: DigiCert|GeoTrust|Thawte|RapidSSL

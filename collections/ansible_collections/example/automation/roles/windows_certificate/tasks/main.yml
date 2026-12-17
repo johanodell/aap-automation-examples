@@ -1,0 +1,76 @@
+---
+# Certificate lifecycle of a Windows server - with 47-day certificates this can no
+# longer be done by hand:
+#   1. inventory: every certificate in the computer store, with days left
+#   2. renew:     the server certificate when fewer than windows_certificate_renew_days
+#                 are left, when none exists, or when its key cannot be exported. The
+#                 key and the request (CSR) are always made on the server.
+#   3. install:   bind it to IIS (HTTPS 443) when IIS is installed; old ones are removed
+#   4. verify:    HTTPS answers with a trusted certificate
+#   5. export:    to a file share, for systems that cannot fetch their own certificate
+#   6. report:    expiring certificates are passed on (set_stats cert_report)
+# Check mode shows what would be renewed and exported without changing anything.
+- name: Check the input
+  ansible.builtin.assert:
+    that:
+      - windows_certificate_source in ['adcs', 'digicert']
+      - windows_certificate_source != 'digicert' or windows_certificate_digicert_api_key | length > 0
+      - >-
+        windows_certificate_export_share | length == 0 or 'pfx' not in windows_certificate_export_formats
+        or windows_certificate_export_password | length > 0
+    fail_msg: >-
+      windows_certificate_source must be adcs or digicert; digicert needs the DigiCert API key;
+      a PFX export needs windows_certificate_export_password
+    quiet: true
+
+- name: Inventory
+  ansible.builtin.include_tasks: inventory.yml
+
+- name: Make the key and the request
+  ansible.builtin.include_tasks: request.yml
+  when: __windows_certificate_renew
+
+- name: Get the certificate from AD CS
+  ansible.builtin.include_tasks: adcs.yml
+  when:
+    - __windows_certificate_renew
+    - windows_certificate_source == 'adcs'
+
+- name: Get the certificate from DigiCert
+  ansible.builtin.include_tasks: digicert.yml
+  when:
+    - __windows_certificate_renew
+    - windows_certificate_source == 'digicert'
+
+- name: Install the issued certificate
+  ansible.windows.win_powershell:
+    parameters:
+      Pem: "{{ __windows_certificate_issued_pem }}"
+      CommonName: "{{ __windows_certificate_cn }}"
+    script: "{{ lookup('ansible.builtin.file', 'install.ps1') }}"
+  register: __windows_certificate_installed
+  when:
+    - __windows_certificate_renew
+    - not ansible_check_mode
+  become: true
+  become_method: ansible.builtin.runas
+  become_user: SYSTEM
+
+- name: Remember the certificate to use from now on
+  ansible.builtin.set_fact:
+    __windows_certificate_thumbprint: "{{ __windows_certificate_now.Thumbprint | default('') }}"
+    __windows_certificate_not_after: "{{ __windows_certificate_now.NotAfter | default('') }}"
+  vars:
+    __windows_certificate_now: "{{ __windows_certificate_installed.output | default([]) | first | default(__windows_certificate_current) }}"
+
+- name: Bind, clean up and verify
+  ansible.builtin.include_tasks: install.yml
+
+- name: Export
+  ansible.builtin.include_tasks: export.yml
+  when:
+    - windows_certificate_export_share | length > 0
+    - __windows_certificate_thumbprint | length > 0
+
+- name: Report
+  ansible.builtin.include_tasks: report.yml

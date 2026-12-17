@@ -1,0 +1,20 @@
+---
+#   default          the server's own setting - WSUS through GPO in most companies
+#   windows_update   straight from Microsoft
+#   share            offline .msu files on a file share (no WSUS, no internet)
+windows_patch_source: default
+windows_patch_share: ""            # e.g. \\files.example.com\software\updates
+windows_patch_categories:
+  - SecurityUpdates
+  - CriticalUpdates
+  - UpdateRollups
+  - DefinitionUpdates
+windows_patch_reject: []           # KB numbers to hold back, e.g. [KB5034439]
+windows_patch_reboot: true
+windows_patch_min_free_gb: 5
+# services that must run again after the reboot, when they ran before
+windows_patch_verify_services: [W3SVC, MSSQLSERVER, LanmanServer]
+# a maintenance window per server while it is patched (needs the AAP credential), so
+# the restarts start no self-healing. After a failure it stays open until it ends.
+windows_patch_maintenance_window: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') | length > 0 }}"
+windows_patch_window_minutes: 120

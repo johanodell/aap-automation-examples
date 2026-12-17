@@ -1,0 +1,46 @@
+---
+argument_specs:
+  main:
+    short_description: Keep OUs, groups and users in Active Directory as the data says
+    description:
+      - Run against a domain controller. New users must change the password at first logon.
+    options:
+      ad_users_domain: {type: str, default: example.com, description: "DNS name of the domain."}
+      ad_users_base_ou: {type: str, default: Managed, description: "OU under the domain root that holds Users and Groups."}
+      ad_users_users_ou: {type: str, description: "DN of the OU for users."}
+      ad_users_groups_ou: {type: str, description: "DN of the OU for groups."}
+      ad_users_groups:
+        type: list
+        elements: dict
+        default: []
+        description: Groups, C({name, description}).
+      ad_users_list:
+        type: list
+        elements: dict
+        default: []
+        description: Users, C({username, firstname, surname, email, groups, enabled, state}).
+      ad_users_password:
+        type: str
+        no_log: true
+        default: ""
+        description: Initial password for new users.
+  create:
+    short_description: Create one Active Directory user from a request
+    description:
+      - Makes the username from the names (C(Åsa Öberg) is C(asa.oberg)) and refuses a taken one.
+      - Optionally creates a home folder on a file server and maps it as H.
+    options:
+      ad_users_new_firstname: {type: str, required: true, description: "First name."}
+      ad_users_new_surname: {type: str, required: true, description: "Surname."}
+      ad_users_new_password: {type: str, required: true, no_log: true, description: "Initial password, changed at first logon."}
+      ad_users_new_groups:
+        type: list
+        elements: str
+        default: []
+        description: Groups to join.
+      ad_users_new_ticket: {type: str, default: "", description: "Request number, written to the description."}
+      ad_users_domain: {type: str, default: example.com, description: "DNS name of the domain."}
+      ad_users_users_ou: {type: str, description: "DN of the OU for users."}
+      ad_users_home_server: {type: str, default: "", description: "Inventory name of the file server, empty for no home folder."}
+      ad_users_home_root: {type: str, default: 'D:\Shares\Home', description: "Local folder on the file server behind home$."}
+      ad_users_domain_netbios: {type: str, default: EXAMPLE, description: "NetBIOS name of the domain, for the folder rights."}

@@ -1,0 +1,13 @@
+---
+# AD groups in local groups (Administrators, Remote Desktop Users) on member servers
+# and clients, and Remote Desktop with NLA. Existing members are kept. Domain
+# controllers are skipped. Who goes where lives in group_vars
+# (windows_local_groups_members), so a change is a pull request.
+#
+# Survey:      vm_name
+# Credentials: Windows machine credential
+- name: Local groups
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  roles:
+    - role: example.automation.windows_local_groups

@@ -1,0 +1,27 @@
+---
+# One folder per server: several servers may share a common name. The computer
+# accounts must be allowed to create their folder on the share.
+- name: Export - to the share
+  ansible.windows.win_powershell:
+    parameters:
+      Thumbprint: "{{ __windows_certificate_thumbprint }}"
+      Folder: "{{ windows_certificate_export_share }}\\{{ __windows_certificate_fqdn }}"
+      Name: "{{ __windows_certificate_cn }}"
+      Formats: "{{ windows_certificate_export_formats }}"
+      Password: "{{ windows_certificate_export_password }}"
+      Source: "{{ windows_certificate_source }}"
+    script: "{{ lookup('ansible.builtin.file', 'export.ps1') }}"
+  register: __windows_certificate_exported
+  no_log: true                 # the PFX password is a parameter
+  ignore_errors: true          # no_log hides the error - the next task explains it
+  become: true
+  become_method: ansible.builtin.runas
+  become_user: SYSTEM
+
+- name: Export - succeeded
+  ansible.builtin.assert:
+    that: __windows_certificate_exported is not failed
+    fail_msg: >-
+      Export to {{ windows_certificate_export_share }}\{{ __windows_certificate_fqdn }} failed - does the share
+      exist, and may Domain Computers create folders there?
+    quiet: true

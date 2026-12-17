@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web farm</title>
+<!--
+  Demo page for the rolling update (windows-web-rolling-update.yaml). The same page is on
+  every server; twice a second it asks the load balancer for /info.json and shows which
+  server answered with which version. A failed request shows up as a red ERR - during a
+  rolling update there should be none.
+-->
+<style>
+  :root { --bg: #f0f0f0; --card: #ffffff; --ink: #151515; --muted: #6a6e73; --err: #c9190b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Red Hat Text", "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  #hero { padding: 40px 16px 36px; text-align: center; color: #fff; background: var(--muted); transition: background .4s; }
+  #hero p { margin: 0; }
+  #app { font-size: 20px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  #ver { font-size: clamp(56px, 12vw, 112px); font-weight: 700; line-height: 1.1; }
+  #srv { font-size: 30px; font-weight: 600; }
+  #how { font-size: 15px; opacity: .8; margin-top: 10px; }
+  .state { display: inline-block; min-width: 88px; text-align: center; padding: 2px 10px; border-radius: 12px; color: #fff; font-weight: 600; }
+  tr.out td { color: var(--muted); }
+  main { max-width: 1000px; margin: 24px auto; padding: 0 16px; display: grid; gap: 20px; }
+  .card { background: var(--card); border-radius: 10px; padding: 16px 20px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+  .dots { display: flex; gap: 6px; flex-wrap: wrap; min-height: 44px; }
+  .dot { width: 46px; height: 40px; border-radius: 6px; color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .totals { display: flex; gap: 40px; flex-wrap: wrap; }
+  .totals b { display: block; font-size: 40px; font-variant-numeric: tabular-nums; }
+  .totals .bad b { color: var(--err); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e0e0e0; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 12px; color: #fff; }
+</style>
+</head>
+<body>
+<div id="hero">
+  <p id="app">AAP web farm demo</p>
+  <p id="ver">...</p>
+  <p id="srv">waiting for the first answer</p>
+  <p id="how">every request goes through the load balancer (HAProxy) to one of the servers</p>
+</div>
+<main>
+  <div class="card">
+    <h2>Last 40 requests (newest first)</h2>
+    <div class="dots" id="dots"></div>
+  </div>
+  <div class="card totals">
+    <div><b id="n">0</b>requests</div>
+    <div class="bad"><b id="e">0</b>failed requests</div>
+  </div>
+  <div class="card">
+    <h2>Servers behind the load balancer</h2>
+    <table>
+      <thead><tr><th>Server</th><th>Load balancer</th><th>Version</th><th>Answers</th><th>Last answer</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+<script>
+  const history = [], servers = {};
+  let total = 0, errors = 0, lb = {};
+  // HAProxy state -> what the audience should read
+  const STATES = {
+    UP: ['IN SERVICE', '#3e8635'], DRAIN: ['DRAINING', '#f0ab00'], MAINT: ['OUT', '#6a6e73'],
+    DOWN: ['DOWN', '#c9190b'], NOLB: ['DRAINING', '#f0ab00'],
+  };
+  const lbState = s => {
+    const key = Object.keys(STATES).find(k => (s || '').toUpperCase().startsWith(k));
+    return key ? STATES[key] : [s || '?', '#6a6e73'];
+  };
+  const $ = id => document.getElementById(id);
+
+  function render(last) {
+    if (last.ok) {
+      $('hero').style.background = last.color;
+      $('ver').textContent = last.label;
+      $('srv').textContent = 'served by ' + last.server;
+    }
+    $('n').textContent = total;
+    $('e').textContent = errors;
+    $('dots').innerHTML = history.map(h =>
+      `<div class="dot" style="background:${h.ok ? h.color : 'var(--err)'}">${h.ok ? h.server : 'ERR'}</div>`).join('');
+    const now = Date.now();
+    const names = [...new Set([...Object.keys(lb), ...Object.keys(servers)])].sort();
+    $('rows').innerHTML = names.map(name => {
+      const s = servers[name], [text, color] = lbState(lb[name]);
+      const ago = s ? Math.round((now - s.seen) / 1000) : null;
+      return `<tr class="${text === 'IN SERVICE' ? '' : 'out'}"><td><b>${name}</b></td>` +
+             `<td><span class="state" style="background:${color}">${text}</span></td>` +
+             `<td>${s ? `<span class="chip" style="background:${s.color}">${s.label}</span>` : '-'}</td>` +
+             `<td>${s ? s.count : 0}</td><td>${s ? (ago < 2 ? 'now' : ago + ' s ago') : 'never'}</td></tr>`;
+    }).join('');
+  }
+
+  // the load balancer's view of the servers (HAProxy stats as CSV)
+  async function pollLb() {
+    try {
+      const r = await fetch('/lb-stats;csv;norefresh', { cache: 'no-store' });
+      const lines = (await r.text()).trim().split('\n');
+      const head = lines[0].replace(/^# /, '').split(',');
+      const px = head.indexOf('pxname'), sv = head.indexOf('svname'), st = head.indexOf('status');
+      const next = {};
+      for (const line of lines.slice(1)) {
+        const f = line.split(',');
+        if (f[px] === 'iis' && f[sv] !== 'BACKEND') next[f[sv]] = f[st];
+      }
+      lb = next;
+    } catch (err) { /* keep the last known state */ }
+  }
+  setInterval(pollLb, 1000);
+  pollLb();
+
+  async function poll() {
+    let entry;
+    try {
+      const r = await fetch('/info.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      const i = await r.json();
+      entry = { ok: true, server: i.server, label: i.label, color: i.color };
+      const s = servers[i.server] || (servers[i.server] = { count: 0 });
+      Object.assign(s, { label: i.label, color: i.color, seen: Date.now() });
+      s.count++;
+    } catch (err) {
+      entry = { ok: false };
+      errors++;
+    }
+    total++;
+    history.unshift(entry);
+    history.length = Math.min(history.length, 40);
+    render(entry);
+  }
+  setInterval(poll, 500);
+  poll();
+</script>
+</body>
+</html>

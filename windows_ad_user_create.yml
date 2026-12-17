@@ -1,0 +1,24 @@
+---
+# Create one AD user from a request (survey or ServiceNow): the username is made from
+# the names ("Åsa Öberg" -> asa.oberg) and a taken one is refused. Optionally a home
+# folder on a file server, mapped as H:. The username is published as the workflow
+# artifact ad_user_created.
+#
+# Survey:      firstname, surname, password (password), groups_to_join (multiple choice),
+#              ticket (optional), home_server (optional, e.g. win-files01.example.com)
+# Credentials: Windows machine credential with rights in the OU and on the file server
+- name: Create an AD user
+  hosts: "{{ vm_name | default('domain_controllers[0]') }}"
+  gather_facts: false
+  tasks:
+    - name: Create the user
+      ansible.builtin.include_role:
+        name: example.automation.ad_users
+        tasks_from: create
+      vars:
+        ad_users_new_firstname: "{{ firstname }}"
+        ad_users_new_surname: "{{ surname }}"
+        ad_users_new_password: "{{ password }}"
+        ad_users_new_groups: "{{ groups_to_join | default([]) }}"
+        ad_users_new_ticket: "{{ ticket | default('') }}"
+        ad_users_home_server: "{{ home_server | default('') }}"

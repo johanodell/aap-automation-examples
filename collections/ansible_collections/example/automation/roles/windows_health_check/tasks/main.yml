@@ -1,0 +1,55 @@
+---
+# Read-only health report. Modules wherever ansible.windows has one (facts, services,
+# registry); CPU load, disk space and the event log have no module, so those are short
+# read-only PowerShell steps that also run in check mode.
+- name: Read OS, memory and uptime
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', distribution, memory, platform, uptime]
+
+- name: Read the services
+  ansible.windows.win_service_info:
+  register: __windows_health_check_services
+
+- name: Read the pending reboot markers
+  ansible.windows.win_reg_stat:
+    path: "{{ item.path }}"
+    name: "{{ item.name | default(omit) }}"
+  loop:
+    - path: HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending
+    - path: HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired
+    - path: HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager
+      name: PendingFileRenameOperations
+  loop_control:
+    label: "{{ item.name | default(item.path | win_basename) }}"
+  register: __windows_health_check_reboot
+
+- name: Read disk space, CPU load and critical events
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)] param()
+      $Ansible.Changed = $false
+      $WhatIfPreference = $false   # read-only, also in check mode
+      $Ansible.Result = @{
+        Disks = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object Size -gt 0 | ForEach-Object {
+          @{ Drive = $_.DeviceID; FreePercent = [math]::Round(100 * $_.FreeSpace / $_.Size, 1)
+             FreeGB = [math]::Round($_.FreeSpace / 1GB, 1); TotalGB = [math]::Round($_.Size / 1GB, 1) } })
+        CPUPercent = [math]::Round((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average, 1)
+        CriticalEvents24h = @(Get-WinEvent -ErrorAction SilentlyContinue -FilterHashtable @{
+          LogName = 'System', 'Application'; Level = 1; StartTime = (Get-Date).AddHours(-24) }).Count
+      }
+  register: __windows_health_check_ps
+  check_mode: false
+
+- name: Rate every check
+  ansible.builtin.set_fact:
+    windows_health_check_result: "{{ lookup('ansible.builtin.template', 'checks.json.j2') | from_json }}"
+
+- name: Show the report
+  ansible.builtin.debug:
+    msg: "{{ lookup('ansible.builtin.template', 'report.txt.j2').split('\n') }}"
+
+- name: Publish the result
+  ansible.builtin.set_stats:
+    data:
+      windows_health: "{{ {inventory_hostname: {'status': windows_health_check_result.status,
+                          'problems': windows_health_check_result.checks | rejectattr('status', 'eq', 'PASS') | list}} }}"

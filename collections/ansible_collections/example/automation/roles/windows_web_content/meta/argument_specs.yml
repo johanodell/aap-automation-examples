@@ -1,0 +1,10 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy a version of the demo site of the web farm
+    options:
+      windows_web_content_version: {type: str, default: v1, description: "Version to deploy."}
+      windows_web_content_root: {type: str, default: 'C:\inetpub\wwwroot', description: "Site folder."}
+      windows_web_content_versions:
+        type: dict
+        description: Version to C({label, color, broken}).

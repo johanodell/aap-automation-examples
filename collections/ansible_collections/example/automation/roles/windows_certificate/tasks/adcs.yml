@@ -1,0 +1,16 @@
+---
+# as SYSTEM = the computer account, which may enroll (template permission)
+- name: AD CS - submit the request to the enterprise CA
+  ansible.windows.win_powershell:
+    parameters:
+      Template: "{{ windows_certificate_template }}"
+    script: "{{ lookup('ansible.builtin.file', 'adcs_submit.ps1') }}"
+  register: __windows_certificate_adcs
+  become: true
+  become_method: ansible.builtin.runas
+  become_user: SYSTEM
+
+- name: AD CS - remember the issued certificate
+  ansible.builtin.set_fact:
+    __windows_certificate_issued_pem: "{{ __windows_certificate_adcs.output[0].Pem | default('') }}"
+    __windows_certificate_ca: "{{ __windows_certificate_adcs.output[0].Ca | default('') }}"

@@ -1,0 +1,40 @@
+---
+argument_specs:
+  main:
+    short_description: Inventory, renew, bind, verify and export the certificate of a Windows server
+    description:
+      - Renews the server certificate from the AD CS enterprise CA (as the computer account) or from
+        DigiCert CertCentral, binds it to IIS, removes the replaced ones and exports it to a share.
+      - The key and the request are always made on the server.
+      - Check mode shows what would be renewed and exported. Expiring certificates are published
+        with set_stats as C(cert_report).
+    options:
+      windows_certificate_source: {type: str, default: adcs, choices: [adcs, digicert], description: "Where the certificate comes from."}
+      windows_certificate_template: {type: str, default: WebServer, description: "AD CS template, open to Domain Computers."}
+      windows_certificate_key_length: {type: int, default: 2048, description: "RSA key length."}
+      windows_certificate_renew_days: {type: int, description: "Renew when fewer days are left. Default 15 (adcs) or 30 (digicert)."}
+      windows_certificate_force_renew: {type: bool, default: false, description: "Renew now regardless."}
+      windows_certificate_warn_days: {type: int, default: 30, description: "Report certificates that expire within this many days."}
+      windows_certificate_common_name: {type: str, default: "", description: "Name of the certificate. Empty is the server's FQDN."}
+      windows_certificate_dns_names:
+        type: list
+        elements: str
+        default: []
+        description: Alternative names. Empty is FQDN and short name (adcs) or the common name.
+      windows_certificate_iis_site: {type: str, default: Default Web Site, description: "IIS site to bind."}
+      windows_certificate_export_share: {type: str, default: "", description: "UNC path to export to. Empty is no export."}
+      windows_certificate_export_formats:
+        type: list
+        elements: str
+        choices: [pfx, pem]
+        default: [pfx, pem]
+        description: Export formats.
+      windows_certificate_export_password: {type: str, default: "", no_log: true, description: "Password of the PFX."}
+      windows_certificate_digicert_api_url: {type: str, default: 'https://www.digicert.com/services/v2', description: "CertCentral API."}
+      windows_certificate_digicert_api_key: {type: str, default: "", no_log: true, description: "CertCentral API key."}
+      windows_certificate_digicert_org_id: {type: str, default: "", description: "Organization for new orders."}
+      windows_certificate_digicert_product: {type: str, default: ssl_basic, description: "Product for new orders."}
+      windows_certificate_digicert_order_years: {type: int, default: 1, description: "Validity of new orders."}
+      windows_certificate_digicert_skip_approval: {type: bool, default: true, description: "Reissues need no second approval."}
+      windows_certificate_digicert_wait_minutes: {type: int, default: 10, description: "How long to wait for the certificate."}
+      windows_certificate_digicert_issuer_regex: {type: str, description: "Issuers that are DigiCert."}

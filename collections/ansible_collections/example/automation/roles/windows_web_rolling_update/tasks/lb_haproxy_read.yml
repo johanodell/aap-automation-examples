@@ -1,0 +1,16 @@
+---
+# Out: __windows_web_rolling_update_lb {server: {status, sessions}}
+- name: HAProxy - read the pool
+  ansible.builtin.command: "{{ __windows_web_rolling_update_haproxy_cli }} stat {{ windows_web_rolling_update_lb_pool }}"
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  register: __windows_web_rolling_update_haproxy_stat
+  changed_when: false
+  check_mode: false
+
+- name: HAProxy - remember the pool
+  ansible.builtin.set_fact:
+    __windows_web_rolling_update_lb: "{{ __windows_web_rolling_update_haproxy_stat.stdout | from_json }}"

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+{% if windows_web_content_versions[windows_web_content_version].broken | default(false) %}
+<!-- {{ windows_web_content_version }}: a release with a broken configuration (demo) -->
+<configuration>
+  <system.webServer>
+    <thisSectionDoesNotExist enabled="true" />
+</configuration>
+{% else %}
+<configuration>
+  <system.webServer>
+    <defaultDocument>
+      <files>
+        <clear />
+        <add value="index.html" />
+      </files>
+    </defaultDocument>
+    <staticContent>
+      <clientCache cacheControlMode="DisableCache" />
+    </staticContent>
+  </system.webServer>
+</configuration>
+{% endif %}

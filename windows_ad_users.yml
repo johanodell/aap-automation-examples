@@ -1,0 +1,15 @@
+---
+# Keep OUs, groups and users in Active Directory as vars/ad_users.yml says: add a
+# user there in a pull request, and this job creates it. state: absent removes,
+# enabled: false disables. New users must change the password at first logon.
+#
+# Survey:      ad_users_password (password, the initial password for new users)
+# Credentials: Windows machine credential with rights in the OU (a domain admin, or
+#              better an account delegated to the OU)
+- name: Active Directory users
+  hosts: "{{ vm_name | default('domain_controllers[0]') }}"
+  gather_facts: false
+  vars_files:
+    - vars/ad_users.yml
+  roles:
+    - role: example.automation.ad_users

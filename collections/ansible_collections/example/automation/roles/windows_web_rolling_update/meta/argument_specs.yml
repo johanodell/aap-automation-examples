@@ -1,0 +1,28 @@
+---
+argument_specs:
+  main:
+    short_description: Update one server of a web farm without taking the site down
+    description:
+      - Drains the server in the load balancer, deploys a version or installs updates, checks
+        the health on the server and puts it back. Run the play with serial 1 and
+        max_fail_percentage 0.
+      - Only HAProxy (runtime API) is implemented as load balancer.
+    options:
+      windows_web_rolling_update_action:
+        type: str
+        default: content
+        choices: [content, patch]
+        description: Deploy a version of the site, or install updates.
+      windows_web_rolling_update_version: {type: str, default: v2, description: "Version for C(content)."}
+      windows_web_rolling_update_lb_provider:
+        type: str
+        default: haproxy
+        choices: [haproxy]
+        description: The load balancer.
+      windows_web_rolling_update_lb_pool: {type: str, default: iis, description: "Backend or pool; server names are the inventory names."}
+      windows_web_rolling_update_haproxy_host: {type: str, default: haproxy-admin.example.com, description: "HAProxy runtime API host."}
+      windows_web_rolling_update_haproxy_port: {type: int, default: 9999, description: "HAProxy runtime API port."}
+      windows_web_rolling_update_drain_timeout: {type: int, default: 30, description: "Seconds to wait for open requests."}
+      windows_web_rolling_update_pause: {type: int, default: 0, description: "Seconds the server stays out after the work."}
+      windows_web_rolling_update_health_url: {type: str, default: 'http://localhost/info.json', description: "Health check on the server."}
+      windows_web_rolling_update_maintenance_window: {type: bool, description: "Open a maintenance window. Defaults to true with the AAP credential."}

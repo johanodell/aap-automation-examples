@@ -1,0 +1,23 @@
+---
+windows_health_check_cpu_warning: 75
+windows_health_check_cpu_critical: 90
+windows_health_check_memory_warning: 80
+windows_health_check_memory_critical: 90
+# free space in percent
+windows_health_check_disk_warning: 20
+windows_health_check_disk_critical: 10
+# Services that must be running. A service that is not installed, or is disabled, is
+# skipped - so one list covers every server type (W3SVC only counts on IIS servers).
+windows_health_check_services:
+  - EventLog
+  - WinRM
+  - Dnscache
+  - LanmanServer
+  - LanmanWorkstation
+  - mpssvc            # Windows Firewall
+  - W32Time
+  - W3SVC
+# more per group or host, e.g. [Elastic Agent, MSSQLSERVER]
+windows_health_check_services_extra: []
+# shown in the report, e.g. the incident that asked for the check
+windows_health_check_incident: ""

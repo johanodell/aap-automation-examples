@@ -1,0 +1,15 @@
+---
+# Put a version of the demo site on the web farm at once (first install, or reset
+# after a demo). For updates without downtime use windows_web_rolling_update.yml.
+#
+# Survey:      web_version (v1 | v2 | v3)
+# Credentials: Windows machine credential
+- name: Web farm content
+  hosts: "{{ vm_name | default('web_farm') }}"
+  gather_facts: false
+  tasks:
+    - name: Deploy the site
+      ansible.builtin.include_role:
+        name: example.automation.windows_web_content
+      vars:
+        windows_web_content_version: "{{ web_version | default('v1') }}"

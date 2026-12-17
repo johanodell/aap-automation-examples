@@ -1,0 +1,16 @@
+---
+# Remove an MSI-installed program by its display name (as in "Apps & features").
+# Programs with their own uninstaller (not MSI) are refused: their silent switches
+# differ per vendor. Check mode shows what would be removed.
+#
+# Survey:      vm_name, software_name (at least 3 characters, matched as a substring)
+# Credentials: Windows machine credential
+- name: Uninstall software
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Uninstall
+      ansible.builtin.include_role:
+        name: example.automation.windows_software_uninstall
+      vars:
+        windows_software_uninstall_name: "{{ software_name }}"

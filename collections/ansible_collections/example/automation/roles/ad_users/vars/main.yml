@@ -1,0 +1,10 @@
+---
+__ad_users_domain_dn: "DC={{ ad_users_domain.split('.') | join(',DC=') }}"
+# "Åsa Öberg" -> "asa.oberg", at most 20 characters (sAMAccountName)
+__ad_users_new_username: >-
+  {%- set n = namespace(s=(ad_users_new_firstname | trim ~ '.' ~ ad_users_new_surname | trim) | lower) -%}
+  {%- for k, v in {'å': 'a', 'ä': 'a', 'ö': 'o', 'é': 'e', 'è': 'e', 'ü': 'u', 'ø': 'o', 'æ': 'ae'}.items() -%}
+  {%-   set n.s = n.s | replace(k, v) -%}
+  {%- endfor -%}
+  {{ (n.s | regex_replace('[^a-z0-9.-]', ''))[:20] }}
+__ad_users_home_dir: "\\\\{{ ad_users_home_server }}\\home$\\{{ __ad_users_new_username }}"

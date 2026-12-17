@@ -1,0 +1,18 @@
+---
+# content = deploy windows_web_rolling_update_version of the site (role
+# windows_web_content), patch = install updates (role windows_patch)
+windows_web_rolling_update_action: content
+windows_web_rolling_update_version: v2
+
+# The load balancer. Only haproxy is implemented: add lb_<provider>_read.yml and
+# lb_<provider>_set.yml for F5, NetScaler or another one.
+windows_web_rolling_update_lb_provider: haproxy
+windows_web_rolling_update_lb_pool: iis
+windows_web_rolling_update_haproxy_host: haproxy-admin.example.com
+windows_web_rolling_update_haproxy_port: 9999
+
+windows_web_rolling_update_drain_timeout: 30
+# seconds a server stays out after the work, so it shows in the load balancer stats
+windows_web_rolling_update_pause: 0
+windows_web_rolling_update_health_url: http://localhost/info.json
+windows_web_rolling_update_maintenance_window: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') | length > 0 }}"

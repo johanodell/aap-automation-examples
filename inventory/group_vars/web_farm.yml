@@ -1,0 +1,7 @@
+---
+# The load balancer in front of the web farm (role windows_web_rolling_update). The
+# server names in the HAProxy backend are the inventory names.
+windows_web_rolling_update_lb_provider: haproxy
+windows_web_rolling_update_lb_pool: iis
+windows_web_rolling_update_haproxy_host: haproxy-admin.example.com
+windows_web_rolling_update_haproxy_port: 9999

@@ -1,0 +1,19 @@
+---
+# Certificate lifecycle: inventory, renew from AD CS or DigiCert, bind to IIS, verify
+# HTTPS, export to a share and report expiring certificates (artifact cert_report).
+# Check mode shows what would be renewed and exported.
+#
+# Survey:      vm_name, cert_force_renew (bool), cert_export_share (optional)
+# Inventory:   windows_certificate_source (adcs | digicert), windows_certificate_common_name
+# Credentials: Windows machine credential; "Certificate export" (PFX password);
+#              "DigiCert CertCentral" for digicert
+- name: Certificate lifecycle
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Certificates
+      ansible.builtin.include_role:
+        name: example.automation.windows_certificate
+      vars:
+        windows_certificate_force_renew: "{{ cert_force_renew | default(false) }}"
+        windows_certificate_export_share: "{{ cert_export_share | default('') }}"

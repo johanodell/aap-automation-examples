@@ -1,0 +1,12 @@
+---
+argument_specs:
+  main:
+    short_description: Uninstall MSI-based software by display name
+    description:
+      - Finds the software in the uninstall registry keys and removes it with win_package.
+      - Software that is not MSI-based is refused.
+    options:
+      windows_software_uninstall_name:
+        type: str
+        required: true
+        description: Display name as in Programs and Features, wildcards allowed, for example C(Operations Agent*).

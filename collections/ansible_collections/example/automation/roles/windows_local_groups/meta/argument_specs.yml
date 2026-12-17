@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: Put AD groups in local groups and turn on Remote Desktop
+    description:
+      - Existing members are kept. Domain controllers are skipped.
+    options:
+      windows_local_groups_members:
+        type: dict
+        description: Local group to a list of members.
+      windows_local_groups_client_members:
+        type: dict
+        description: More members on clients (Windows 10/11) only.
+      windows_local_groups_domain:
+        type: str
+        default: EXAMPLE
+        description: NetBIOS name of the domain, used in the default members.
+      windows_local_groups_remote_desktop:
+        type: bool
+        default: true
+        description: Turn on Remote Desktop with NLA and open its firewall rules.

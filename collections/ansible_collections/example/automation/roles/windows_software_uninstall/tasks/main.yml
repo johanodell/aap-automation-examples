@@ -1,0 +1,59 @@
+---
+# Uninstall MSI-based software by display name, e.g. an old monitoring agent. Run in
+# check mode first to see what would be removed.
+- name: Check the input
+  ansible.builtin.assert:
+    that: windows_software_uninstall_name | regex_replace('[*?]', '') | trim | length >= 3
+    fail_msg: windows_software_uninstall_name must be specific (at least 3 characters besides wildcards)
+    quiet: true
+
+- name: Find the installed software
+  ansible.windows.win_powershell:
+    parameters:
+      Name: "{{ windows_software_uninstall_name }}"
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param([string]$Name)
+      $ErrorActionPreference = 'Stop'
+      $WhatIfPreference = $false   # read-only, also in check mode
+      $Ansible.Changed = $false
+      Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                       'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -like $Name } |
+        ForEach-Object {
+          [PSCustomObject]@{ Name = $_.DisplayName; Version = $_.DisplayVersion; ProductId = $_.PSChildName
+                             IsMsi = [bool]$_.WindowsInstaller }
+        }
+  register: __windows_software_uninstall_found
+  check_mode: false
+
+- name: Show what was found
+  ansible.builtin.debug:
+    msg: >-
+      {{ __windows_software_uninstall_found.output | map(attribute='Name') | list
+         or ['Nothing matching ' ~ windows_software_uninstall_name] }}
+
+- name: Refuse software that is not MSI-based (needs the vendor's uninstaller)
+  ansible.builtin.assert:
+    that: __windows_software_uninstall_found.output | rejectattr('IsMsi') | list | length == 0
+    fail_msg: >-
+      Not MSI-based, uninstall it with the vendor's tool:
+      {{ __windows_software_uninstall_found.output | rejectattr('IsMsi') | map(attribute='Name') | list }}
+    quiet: true
+
+- name: Uninstall
+  ansible.windows.win_package:
+    product_id: "{{ item.ProductId }}"
+    state: absent
+  loop: "{{ __windows_software_uninstall_found.output }}"
+  loop_control:
+    label: "{{ item.Name }} {{ item.Version }}"
+  register: __windows_software_uninstall_removed
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg:
+      - "Removed: {{ __windows_software_uninstall_removed.results | selectattr('changed') | map(attribute='item.Name') | list }}"
+      - >-
+        Reboot required: {{ __windows_software_uninstall_removed.results | selectattr('reboot_required', 'defined')
+        | selectattr('reboot_required') | list | length > 0 }}

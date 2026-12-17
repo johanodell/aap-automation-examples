@@ -1,0 +1,41 @@
+---
+- name: Report - pass expiring certificates on (e.g. to a ServiceNow step)
+  ansible.builtin.set_stats:
+    data:
+      cert_report: "{{ {inventory_hostname: __windows_certificate_expiring | map(attribute='Subject') | list} }}"
+    aggregate: true
+
+- name: Report - the result
+  ansible.builtin.debug:
+    msg:
+      - >-
+        Host: {{ __windows_certificate_fqdn }}, certificate for {{ __windows_certificate_cn }}
+        ({{ __windows_certificate_sans | join(', ') }})
+      - "Source: {{ lookup('ansible.builtin.template', 'source_status.j2') | trim }}"
+      - >-
+        Server certificate: {{ __windows_certificate_status }}, valid until {{ __windows_certificate_not_after or '-' }}
+        ({{ __windows_certificate_thumbprint or 'none' }})
+      - "IIS HTTPS: {{ lookup('ansible.builtin.template', 'iis_status.j2') | trim }}"
+      - "Export to {{ windows_certificate_export_share }}\\{{ __windows_certificate_fqdn }}: {{ __windows_certificate_export_status }}"
+      - >-
+        Old certificates {{ 'to remove' if ansible_check_mode else 'removed' }}:
+        {{ __windows_certificate_removed.results | default([]) | select('changed') | list | length }}
+      - >-
+        Expiring within {{ windows_certificate_warn_days }} days:
+        {{ __windows_certificate_expiring | map(attribute='Subject') | join(', ') or 'none' }}
+  vars:
+    # "missing" when there was no server certificate at all - it is requested, not renewed
+    __windows_certificate_status: >-
+      {{ 'ok' if not __windows_certificate_renew
+         else ('missing - would be requested' if ansible_check_mode else 'REQUESTED (was missing)')
+           if __windows_certificate_current | length == 0
+         else ('key not exportable - would be renewed' if ansible_check_mode else 'RENEWED (key was not exportable)')
+           if not __windows_certificate_key_exportable
+         else ('would be renewed' if ansible_check_mode else 'RENEWED') }}
+    __windows_certificate_export_status: >-
+      {{ 'not configured' if windows_certificate_export_share | length == 0
+         else ('would export after renewal' if ansible_check_mode else 'nothing to export')
+           if __windows_certificate_exported is not defined or __windows_certificate_exported is skipped
+         else ('would EXPORT ' if ansible_check_mode else 'EXPORTED ') ~ windows_certificate_export_formats | join(', ')
+           if __windows_certificate_exported is changed
+         else 'up to date' }}

@@ -1,0 +1,132 @@
+---
+# Per server: health check -> finish a pending reboot -> install -> reboot if needed ->
+# the services that ran before run again. Run the play with serial (batches) and
+# max_fail_percentage: 0, so a cluster or pair never goes down at once.
+# Check mode searches and reports, nothing is installed.
+- name: Check the input
+  ansible.builtin.assert:
+    that:
+      - windows_patch_source in ['default', 'windows_update', 'share']
+      - windows_patch_source != 'share' or windows_patch_share | length > 0
+    fail_msg: windows_patch_source default, windows_update or share (share needs windows_patch_share)
+    quiet: true
+
+- name: Check the health before patching
+  ansible.windows.win_powershell:
+    parameters:
+      Services: "{{ windows_patch_verify_services }}"
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param([string[]]$Services)
+      $Ansible.Changed = $false
+      $WhatIfPreference = $false   # read-only, also in check mode
+      $c = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+      [PSCustomObject]@{
+        FreeGB        = [math]::Round($c.FreeSpace / 1GB, 1)
+        RebootPending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
+                        (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
+        Running       = @(Get-Service -Name $Services -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running' | ForEach-Object Name)
+      }
+  register: __windows_patch_before
+  check_mode: false
+
+- name: Check the free disk space
+  ansible.builtin.assert:
+    that: __windows_patch_before.output[0].FreeGB >= windows_patch_min_free_gb
+    fail_msg: "C: has {{ __windows_patch_before.output[0].FreeGB }} GB free, needs {{ windows_patch_min_free_gb }} GB"
+    quiet: true
+
+- name: Open the maintenance window
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: maintenance_window
+  vars:
+    aap_api_maintenance_action: start
+    aap_api_maintenance_minutes: "{{ windows_patch_window_minutes }}"
+    aap_api_maintenance_reason: patching
+  when: windows_patch_maintenance_window | bool
+
+- name: Finish an earlier, pending reboot first
+  ansible.windows.win_reboot:
+    reboot_timeout: 1800
+  when:
+    - __windows_patch_before.output[0].RebootPending
+    - windows_patch_reboot | bool
+
+- name: Search and install updates (WSUS or Windows Update)
+  ansible.windows.win_updates:
+    server_selection: "{{ windows_patch_source }}"
+    category_names: "{{ windows_patch_categories }}"
+    reject_list: "{{ windows_patch_reject }}"
+    reboot: "{{ windows_patch_reboot | bool }}"
+    reboot_timeout: 3600
+  register: __windows_patch_updates
+  when: windows_patch_source != 'share'
+  # WinRM can drop a request while updates restart services; a new try only picks
+  # up what is still missing
+  retries: 2
+  delay: 60
+  until: __windows_patch_updates is succeeded
+
+- name: Install .msu files from the share
+  when: windows_patch_source == 'share'
+  block:
+    - name: Install the .msu files that are not installed yet
+      ansible.windows.win_powershell:
+        parameters:
+          Share: "{{ windows_patch_share }}"
+          Reject: "{{ windows_patch_reject }}"
+        script: "{{ lookup('ansible.builtin.file', 'install_from_share.ps1') }}"
+      register: __windows_patch_offline
+      become: true
+      become_method: ansible.builtin.runas
+      become_user: SYSTEM
+
+    - name: Fail on offline updates that did not install
+      ansible.builtin.fail:
+        msg: "{{ __windows_patch_offline.output | selectattr('Status', 'match', 'failed') | list }}"
+      when: __windows_patch_offline.output | selectattr('Status', 'match', 'failed') | list | length > 0
+
+    - name: Reboot after the offline updates
+      ansible.windows.win_reboot:
+        reboot_timeout: 3600
+      when:
+        - windows_patch_reboot | bool
+        - __windows_patch_offline.output | selectattr('RestartNeeded', 'defined') | selectattr('RestartNeeded') | list | length > 0
+
+- name: Check that the services that ran before run again
+  ansible.windows.win_service_info:
+    name: "{{ item }}"
+  loop: "{{ __windows_patch_before.output[0].Running }}"
+  register: __windows_patch_svc
+  retries: 12
+  delay: 10
+  until: __windows_patch_svc.services[0].state == 'started'
+  when: not ansible_check_mode
+
+- name: Close the maintenance window
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: maintenance_window
+  vars:
+    aap_api_maintenance_action: stop
+    aap_api_maintenance_reason: patching
+  when: windows_patch_maintenance_window | bool
+
+- name: Remember the result
+  ansible.builtin.set_fact:
+    windows_patch_result:
+      source: "{{ windows_patch_source }}"
+      kbs: >-
+        {{ (__windows_patch_updates.updates | default({})).values() | map(attribute='kb') | map('first')
+           | map('regex_replace', '^', 'KB') | list
+           if windows_patch_source != 'share' else __windows_patch_offline.output | map(attribute='KB') | list }}
+      rebooted: "{{ __windows_patch_updates.rebooted | default(false) or (__windows_patch_offline is changed and windows_patch_reboot | bool) }}"
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg:
+      - "Source: {{ windows_patch_source }}"
+      - "{{ 'Missing' if ansible_check_mode else 'Installed' }}: {{ windows_patch_result.kbs | join(', ') or 'none - up to date' }}"
+      - "Rebooted: {{ windows_patch_result.rebooted }}"
+      - "Services running again: {{ __windows_patch_before.output[0].Running | join(', ') or 'none to check' }}"

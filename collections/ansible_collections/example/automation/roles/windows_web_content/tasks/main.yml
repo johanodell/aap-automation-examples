@@ -1,0 +1,26 @@
+---
+# A demo site for the web farm: a page that shows which server and version answers,
+# and /info.json, which the rolling update and the load balancer use as health check.
+- name: Check the version
+  ansible.builtin.assert:
+    that: windows_web_content_version in windows_web_content_versions
+    fail_msg: "windows_web_content_version must be one of {{ windows_web_content_versions.keys() | join(', ') }}"
+    quiet: true
+
+- name: Deploy the demo page
+  ansible.windows.win_copy:
+    src: index.html
+    dest: "{{ windows_web_content_root }}\\index.html"
+
+- name: Deploy the version file (also the health check)
+  ansible.windows.win_copy:
+    dest: "{{ windows_web_content_root }}\\info.json"
+    content: >-
+      {{ {'server': inventory_hostname, 'version': windows_web_content_version,
+          'label': windows_web_content_versions[windows_web_content_version].label,
+          'color': windows_web_content_versions[windows_web_content_version].color} | to_json }}
+
+- name: Deploy the site configuration
+  ansible.windows.win_template:
+    src: web.config.j2
+    dest: "{{ windows_web_content_root }}\\web.config"

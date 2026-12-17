@@ -1,0 +1,136 @@
+---
+# Rolling update of one server of a web farm; run the play with serial: 1 and
+# max_fail_percentage: 0 so the site stays up:
+#   1. the other servers are UP (never take out the last one)
+#   2. drain: no new requests, wait for open ones to finish; then maintenance
+#   3. the work: deploy a version, or install updates
+#   4. health check on the server itself (the expected version answers)
+#   5. back into the pool, wait until the load balancer sees it UP
+# A server that fails its health check stays out of the pool and the run stops: the
+# others keep serving the old version. Check mode deploys nothing and leaves the load
+# balancer alone.
+- name: Check the input
+  ansible.builtin.assert:
+    that:
+      - windows_web_rolling_update_action in ['content', 'patch']
+      - windows_web_rolling_update_lb_provider in ['haproxy']
+    fail_msg: action content or patch; load balancer provider haproxy
+    quiet: true
+
+- name: Read the load balancer
+  ansible.builtin.include_tasks: "lb_{{ windows_web_rolling_update_lb_provider }}_read.yml"
+
+- name: Check that the others carry the traffic while this server is out
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname in __windows_web_rolling_update_lb
+      - >-
+        __windows_web_rolling_update_lb | dict2items | rejectattr('key', 'eq', inventory_hostname)
+        | selectattr('value.status', 'match', '^UP') | list | length >= 1
+    fail_msg: >-
+      Not taking {{ inventory_hostname }} out: {{ 'it is not in the pool ' ~ windows_web_rolling_update_lb_pool
+      if inventory_hostname not in __windows_web_rolling_update_lb else 'no other server is UP' }}
+      ({{ __windows_web_rolling_update_lb }})
+    success_msg: >-
+      Pool before: {{ __windows_web_rolling_update_lb | dict2items | map(attribute='key')
+      | zip(__windows_web_rolling_update_lb.values() | map(attribute='status')) | map('join', ' ') | join(', ') }}
+
+# alerts for this server start no self-healing meanwhile. A server that fails its
+# health check keeps the window until it ends.
+- name: Open the maintenance window
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: maintenance_window
+  vars:
+    aap_api_maintenance_action: start
+    aap_api_maintenance_minutes: 60
+    aap_api_maintenance_reason: "rolling update ({{ windows_web_rolling_update_action }})"
+  when: windows_web_rolling_update_maintenance_window | bool
+
+- name: Drain - no new requests to this server
+  ansible.builtin.include_tasks: "lb_{{ windows_web_rolling_update_lb_provider }}_set.yml"
+  vars:
+    __windows_web_rolling_update_lb_state: drain
+  when: not ansible_check_mode
+
+- name: Wait for the open requests to finish
+  ansible.builtin.include_tasks: wait_drained.yml
+  when: not ansible_check_mode
+
+- name: Take the server out of the pool
+  ansible.builtin.include_tasks: "lb_{{ windows_web_rolling_update_lb_provider }}_set.yml"
+  vars:
+    __windows_web_rolling_update_lb_state: maint
+  when: not ansible_check_mode
+
+- name: Deploy the version
+  ansible.builtin.include_role:
+    name: example.automation.windows_web_content
+  vars:
+    windows_web_content_version: "{{ windows_web_rolling_update_version }}"
+  when: windows_web_rolling_update_action == 'content'
+
+- name: Install the updates
+  ansible.builtin.include_role:
+    name: example.automation.windows_patch
+  vars:
+    windows_patch_maintenance_window: false   # this role has opened one
+  when: windows_web_rolling_update_action == 'patch'
+
+- name: Pause, so the server shows as out of the pool
+  ansible.builtin.pause:
+    seconds: "{{ windows_web_rolling_update_pause }}"
+  when:
+    - windows_web_rolling_update_pause | int > 0
+    - not ansible_check_mode
+
+- name: Check the health on the server
+  ansible.windows.win_uri:
+    url: "{{ windows_web_rolling_update_health_url }}"
+    return_content: true
+    status_code: [200, 404, 500, 503]   # judged below, so a broken site is retried
+  register: __windows_web_rolling_update_health
+  until: >-
+    __windows_web_rolling_update_health.status_code == 200 and
+    (windows_web_rolling_update_action == 'patch'
+     or (__windows_web_rolling_update_health.content | from_json).version == windows_web_rolling_update_version)
+  retries: 5
+  delay: 3
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Stop here if the server is not healthy
+  ansible.builtin.assert:
+    that: >-
+      __windows_web_rolling_update_health is skipped or
+      (__windows_web_rolling_update_health is not failed and __windows_web_rolling_update_health.status_code == 200)
+    fail_msg: >-
+      {{ inventory_hostname }} is NOT healthy after the update (HTTP {{ __windows_web_rolling_update_health.status_code | default('-') }}).
+      It stays OUT of the pool; the other servers were not touched and keep serving. Fix it (for example run
+      again with a working version) - nothing else to clean up.
+    success_msg: "{{ inventory_hostname }} healthy (HTTP 200)"
+
+- name: Put the server back into the pool
+  ansible.builtin.include_tasks: "lb_{{ windows_web_rolling_update_lb_provider }}_set.yml"
+  vars:
+    __windows_web_rolling_update_lb_state: ready
+  when: not ansible_check_mode
+
+- name: Wait until the load balancer sends traffic to it again
+  ansible.builtin.include_tasks: wait_up.yml
+  when: not ansible_check_mode
+
+- name: Close the maintenance window
+  ansible.builtin.include_role:
+    name: example.automation.aap_api
+    tasks_from: maintenance_window
+  vars:
+    aap_api_maintenance_action: stop
+    aap_api_maintenance_reason: "rolling update ({{ windows_web_rolling_update_action }})"
+  when: windows_web_rolling_update_maintenance_window | bool
+
+- name: Report the server
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: {{ 'version ' ~ windows_web_rolling_update_version if windows_web_rolling_update_action == 'content'
+      else (windows_patch_result.kbs | default([]) | length) ~ ' updates installed' }}, back in the pool

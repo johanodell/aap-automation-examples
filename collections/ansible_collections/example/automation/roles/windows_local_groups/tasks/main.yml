@@ -1,0 +1,59 @@
+---
+# Adds AD groups to local groups (existing members are kept) and turns on Remote
+# Desktop with Network Level Authentication.
+- name: Find out if this is a domain controller or a client
+  ansible.windows.win_powershell:
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param()
+      $ErrorActionPreference = 'Stop'
+      $WhatIfPreference = $false   # read-only, also in check mode
+      $Ansible.Changed = $false
+      [PSCustomObject]@{
+        # DomainRole 4 = backup DC, 5 = primary DC; ProductType 1 = workstation
+        IsDC     = (Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4
+        IsClient = (Get-CimInstance Win32_OperatingSystem).ProductType -eq 1
+      }
+  register: __windows_local_groups_role
+  check_mode: false
+
+- name: Skip domain controllers
+  ansible.builtin.meta: end_host
+  when: __windows_local_groups_role.output[0].IsDC | bool
+
+- name: Remote Desktop
+  when: windows_local_groups_remote_desktop | bool
+  block:
+    - name: Turn on Remote Desktop with Network Level Authentication
+      ansible.windows.win_regedit:
+        path: "{{ item.path }}"
+        name: "{{ item.name }}"
+        data: "{{ item.data }}"
+        type: dword
+      loop:
+        - {path: 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server', name: fDenyTSConnections, data: 0}
+        - {path: 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp', name: UserAuthentication, data: 1}
+      loop_control:
+        label: "{{ item.name }}={{ item.data }}"
+
+    - name: Open the Remote Desktop firewall rules
+      ansible.windows.win_powershell:
+        script: |
+          [CmdletBinding(SupportsShouldProcess)]
+          param()
+          $ErrorActionPreference = 'Stop'
+          $rules = @(Get-NetFirewallRule -Name 'RemoteDesktop-UserMode-In-*' | Where-Object Enabled -ne 'True')
+          $Ansible.Changed = $rules.Count -gt 0
+          if ($rules.Count -and $PSCmdlet.ShouldProcess('Remote Desktop', 'Enable firewall rules')) { $rules | Enable-NetFirewallRule }
+
+- name: Add the AD groups to the local groups
+  ansible.windows.win_group_membership:
+    name: "{{ item.key }}"
+    members: "{{ item.value }}"
+    state: present
+  loop: >-
+    {{ windows_local_groups_members
+       | combine(windows_local_groups_client_members if __windows_local_groups_role.output[0].IsClient else {},
+                 list_merge='append_rp') | dict2items }}
+  loop_control:
+    label: "{{ item.key }}"

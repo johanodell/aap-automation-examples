@@ -1,0 +1,107 @@
+---
+- name: Inventory - name and domain
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', platform, windows_domain]
+
+- name: Inventory - certificates in the computer store
+  ansible.windows.win_certificate_info:
+    store_location: LocalMachine
+    store_name: My
+  register: __windows_certificate_store
+
+- name: Inventory - is IIS installed
+  ansible.windows.win_service_info:
+    name: W3SVC
+  register: __windows_certificate_w3svc
+
+- name: Inventory - current IIS bindings
+  microsoft.iis.website_info:
+    name: "{{ windows_certificate_iis_site }}"
+  register: __windows_certificate_site
+  when: __windows_certificate_w3svc.exists
+
+- name: Inventory - names
+  ansible.builtin.set_fact:
+    __windows_certificate_fqdn: "{{ __windows_certificate_fqdn_now }}"
+    __windows_certificate_cn: "{{ (windows_certificate_common_name or __windows_certificate_fqdn_now) | lower }}"
+    __windows_certificate_iis: "{{ __windows_certificate_w3svc.exists and __windows_certificate_site.exists | default(false) }}"
+    __windows_certificate_bound: >-
+      {{ (__windows_certificate_site.site | default([]) | map(attribute='bindings') | flatten
+          | selectattr('protocol', 'eq', 'https') | selectattr('port', 'eq', 443)
+          | map(attribute='certificate_hash') | first | default('', true)) | upper }}
+  vars:
+    __windows_certificate_fqdn_now: "{{ (ansible_hostname ~ '.' ~ ansible_windows_domain) | lower }}"
+
+- name: Inventory - alternative names
+  ansible.builtin.set_fact:
+    __windows_certificate_sans: >-
+      {{ windows_certificate_dns_names
+         or ([__windows_certificate_fqdn, ansible_hostname | lower]
+             if windows_certificate_source == 'adcs' and __windows_certificate_cn == __windows_certificate_fqdn
+             else [__windows_certificate_cn]) }}
+
+# A server certificate: issued to the common name, with its private key, and either
+# from the AD CS template or from DigiCert. Anything else in the store (machine
+# autoenrollment, WinRM, third-party) is reported but never touched.
+- name: Inventory - read every certificate
+  ansible.builtin.set_fact:
+    __windows_certificate_all: >-
+      {{ __windows_certificate_all | default([]) + [{
+           'Subject': item.subject,
+           'Thumbprint': item.thumbprint,
+           'Issuer': item.issuer,
+           'NotAfter': item.valid_to_iso8601[:10],
+           'Issued': item.valid_from,
+           'DaysLeft': ((item.valid_to - now(utc=true).timestamp()) / 86400) | round(0, 'floor') | int,
+           'Source': __windows_certificate_item_source,
+           'Server': __windows_certificate_item_source | length > 0 and item.has_private_key
+                     and item.subject is search('(^|,\s*)CN=' ~ (__windows_certificate_cn | regex_escape) ~ '(\s*,|$)',
+                                                ignorecase=true),
+         }] }}
+  vars:
+    __windows_certificate_from_template: >-
+      {{ item.extensions | selectattr('field', 'string') | selectattr('field', 'search', 'Template')
+         | map(attribute='value') | select('search', windows_certificate_template) | list | length > 0 }}
+    __windows_certificate_item_source: >-
+      {{ 'adcs' if __windows_certificate_from_template
+         else ('digicert' if item.issuer is search(windows_certificate_digicert_issuer_regex) else '') }}
+  loop: "{{ __windows_certificate_store.certificates }}"
+  loop_control:
+    label: "{{ item.subject }}"
+
+- name: Inventory - the current server certificate
+  ansible.builtin.set_fact:
+    __windows_certificate_all: "{{ __windows_certificate_all | default([]) }}"
+    __windows_certificate_current: >-
+      {{ __windows_certificate_all | default([]) | selectattr('Server')
+         | selectattr('Source', 'eq', windows_certificate_source)
+         | sort(attribute='Issued', reverse=true) | first | default({}) }}
+    __windows_certificate_export_pfx: >-
+      {{ windows_certificate_export_share | length > 0 and 'pfx' in windows_certificate_export_formats }}
+
+# A PFX needs an exportable key. Certificates requested by hand may have a
+# non-exportable one: those are renewed.
+- name: Inventory - can the current key be exported
+  ansible.windows.win_powershell:
+    parameters:
+      Thumbprint: "{{ __windows_certificate_current.Thumbprint }}"
+    script: "{{ lookup('ansible.builtin.file', 'key_exportable.ps1') }}"
+  register: __windows_certificate_exportable
+  check_mode: false            # read-only
+  when:
+    - __windows_certificate_export_pfx | bool
+    - __windows_certificate_current | length > 0
+  become: true
+  become_method: ansible.builtin.runas
+  become_user: SYSTEM
+
+- name: Inventory - is a renewal needed
+  ansible.builtin.set_fact:
+    __windows_certificate_key_exportable: "{{ __windows_certificate_exportable.output[0] | default(true) | bool }}"
+    __windows_certificate_renew: >-
+      {{ windows_certificate_force_renew | bool
+         or __windows_certificate_current | length == 0
+         or __windows_certificate_current.DaysLeft < windows_certificate_renew_days | int
+         or not __windows_certificate_exportable.output[0] | default(true) | bool }}
+    __windows_certificate_expiring: >-
+      {{ __windows_certificate_all | selectattr('DaysLeft', 'lt', windows_certificate_warn_days | int) | list }}

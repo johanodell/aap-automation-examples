@@ -1,0 +1,33 @@
+---
+argument_specs:
+  main:
+    short_description: Patch a Windows server from WSUS, Windows Update or a share
+    description:
+      - Health check, pending reboot, install, reboot, and the services that ran before run again.
+      - Opens a maintenance window while it works when the AAP credential is attached.
+      - Use serial and max_fail_percentage 0 in the play. Check mode only searches.
+      - Sets C(windows_patch_result).
+    options:
+      windows_patch_source:
+        type: str
+        default: default
+        choices: [default, windows_update, share]
+        description: Where the updates come from. C(default) is the server's setting, usually WSUS.
+      windows_patch_share: {type: str, default: "", description: "UNC path with .msu files, for C(share)."}
+      windows_patch_categories:
+        type: list
+        elements: str
+        description: Update categories.
+      windows_patch_reject:
+        type: list
+        elements: str
+        default: []
+        description: KB numbers to hold back.
+      windows_patch_reboot: {type: bool, default: true, description: "Reboot when needed."}
+      windows_patch_min_free_gb: {type: int, default: 5, description: "Free space needed on C."}
+      windows_patch_verify_services:
+        type: list
+        elements: str
+        description: Services that must run again afterwards, when they ran before.
+      windows_patch_maintenance_window: {type: bool, description: "Open a maintenance window. Defaults to true with the AAP credential."}
+      windows_patch_window_minutes: {type: int, default: 120, description: "Length of the window."}

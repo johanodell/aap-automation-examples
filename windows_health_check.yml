@@ -1,0 +1,17 @@
+---
+# Health check of Windows servers: CPU, memory, disks, services, pending reboot and
+# recent critical events, as OK / WARNING / CRITICAL. Read-only; the result is
+# published as the workflow artifact windows_health. Usable on its own, as a first
+# step of an incident, or before and after patching.
+#
+# Survey:      vm_name, health_incident (optional, shown in the report)
+# Credentials: Windows machine credential
+- name: Windows health check
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  tasks:
+    - name: Check the health
+      ansible.builtin.include_role:
+        name: example.automation.windows_health_check
+      vars:
+        windows_health_check_incident: "{{ health_incident | default('') }}"

@@ -1,0 +1,45 @@
+---
+# Not in check mode: microsoft.iis swaps the certificate of an existing binding even in
+# check mode - the report shows "would bind" instead
+- name: Install - bind the certificate to IIS (HTTPS 443)
+  microsoft.iis.website:
+    name: "{{ windows_certificate_iis_site }}"
+    bindings:
+      add:
+        - ip: "*"
+          port: 443
+          protocol: https
+          certificate_hash: "{{ __windows_certificate_thumbprint }}"
+          certificate_store_name: my
+  register: __windows_certificate_bind
+  when:
+    - __windows_certificate_iis | bool
+    - __windows_certificate_thumbprint | length > 0
+    - not ansible_check_mode
+
+# every server certificate (also from the other source, after a switch) except the
+# one in use; always, so it also cleans up after an interrupted run
+- name: Install - remove replaced server certificates
+  ansible.windows.win_certificate_store:
+    thumbprint: "{{ item }}"
+    store_location: LocalMachine
+    store_name: My
+    state: absent
+  loop: >-
+    {{ __windows_certificate_all | selectattr('Server') | map(attribute='Thumbprint')
+       | reject('eq', __windows_certificate_thumbprint) | list }}
+  register: __windows_certificate_removed
+  when: __windows_certificate_thumbprint | length > 0
+
+# fails if the certificate is not trusted (name, chain, expiry). The binding above
+# makes sure it is the new certificate that IIS serves.
+- name: Install - HTTPS answers with a trusted certificate
+  ansible.windows.win_uri:
+    url: "https://{{ __windows_certificate_cn }}/"
+    validate_certs: true
+    status_code: [200, 401, 403, 404]   # any answer: only the TLS handshake matters
+  register: __windows_certificate_https
+  when:
+    - __windows_certificate_iis | bool
+    - __windows_certificate_thumbprint | length > 0
+    - not ansible_check_mode

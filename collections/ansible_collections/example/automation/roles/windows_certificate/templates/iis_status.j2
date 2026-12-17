@@ -1,0 +1,11 @@
+{% if not __windows_certificate_iis | bool %}
+no IIS
+{% elif ansible_check_mode %}
+{{ 'certificate bound' if __windows_certificate_thumbprint and __windows_certificate_bound == __windows_certificate_thumbprint | upper
+   else 'would bind the certificate to 443' }}
+{% elif __windows_certificate_https is skipped %}
+no certificate to bind
+{# microsoft.iis never reports a changed binding: a new certificate means a new binding #}
+{% else %}
+{{ 'certificate BOUND' if __windows_certificate_bind is changed or __windows_certificate_installed is changed else 'certificate bound' }}, HTTPS trusted
+{% endif %}

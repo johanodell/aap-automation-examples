@@ -1,0 +1,77 @@
+---
+# Keep OUs, groups and users in AD as the data says. Run against a domain controller.
+- name: Check the input
+  ansible.builtin.assert:
+    that: ad_users_list | length == 0 or ad_users_password | length >= 8
+    fail_msg: ad_users_password (initial password for new users, at least 8 characters) is needed
+    quiet: true
+
+- name: Create the base OU
+  microsoft.ad.ou:
+    name: "{{ ad_users_base_ou }}"
+    path: "{{ __ad_users_domain_dn }}"
+    state: present
+
+- name: Create the OUs for users and groups
+  microsoft.ad.ou:
+    name: "{{ item }}"
+    path: "OU={{ ad_users_base_ou }},{{ __ad_users_domain_dn }}"
+    state: present
+  loop: [Users, Groups]
+
+- name: Create the groups
+  microsoft.ad.group:
+    name: "{{ item.name }}"
+    description: "{{ item.description | default(omit) }}"
+    path: "{{ ad_users_groups_ou }}"
+    scope: global
+    category: security
+    state: present
+  loop: "{{ ad_users_groups }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# so "must change password" is only set for new users, not every run
+- name: Find the existing users
+  microsoft.ad.object_info:
+    ldap_filter: "(&(objectCategory=person)(objectClass=user))"
+    search_base: "{{ __ad_users_domain_dn }}"
+    properties: [sAMAccountName]
+  register: __ad_users_existing
+
+- name: Create, update or remove the users
+  microsoft.ad.user:
+    name: "{{ item.username }}"
+    sam_account_name: "{{ item.username }}"
+    upn: "{{ item.username }}@{{ ad_users_domain }}"
+    firstname: "{{ item.firstname | default(omit) }}"
+    surname: "{{ item.surname | default(omit) }}"
+    display_name: "{{ (item.firstname ~ ' ' ~ item.surname) if item.firstname is defined else omit }}"
+    email: "{{ item.email | default(item.username ~ '@' ~ ad_users_domain) }}"
+    path: "{{ ad_users_users_ou }}"
+    password: "{{ ad_users_password }}"
+    update_password: on_create
+    password_expired: "{{ true if item.username not in __ad_users_names else omit }}"  # noqa: jinja[invalid]
+    enabled: "{{ item.enabled | default(true) }}"
+    groups:
+      add: "{{ item.groups | default([]) }}"
+    state: "{{ item.state | default('present') }}"
+  vars:
+    __ad_users_names: "{{ __ad_users_existing.objects | map(attribute='sAMAccountName') | list }}"
+  loop: "{{ ad_users_list }}"
+  loop_control:
+    label: "{{ item.username }}"
+  no_log: true
+  register: __ad_users_result
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg: >-
+      {%- set names = __ad_users_existing.objects | map(attribute='sAMAccountName') | list -%}
+      {%- set out = [] -%}
+      {%- for u, r in ad_users_list | zip(__ad_users_result.results) -%}
+      {%-   set a = 'removed' if u.state | default('present') == 'absent' else 'created' if u.username not in names
+                    else 'updated' if r.changed else 'unchanged' -%}
+      {%-   set _ = out.append(u.username ~ ': ' ~ a ~ (' (disabled)' if not u.enabled | default(true) else '')) -%}
+      {%- endfor -%}
+      {{ out }}

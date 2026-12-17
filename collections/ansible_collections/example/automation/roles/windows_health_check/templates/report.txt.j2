@@ -1,0 +1,15 @@
+{% set r = windows_health_check_result %}
+================================================
+          WINDOWS HEALTH REPORT
+================================================
+Host: {{ r.host }}
+OS: {{ r.os }}
+Incident: {{ windows_health_check_incident or 'N/A' }}
+Uptime: {{ r.uptime_days }} days
+------------------------------------------------
+{% for check in r.checks %}
+[{{ '%-8s' | format(check.status) }}] {{ '%-25s' | format(check.name) }} {{ check.value }}
+{% endfor %}
+------------------------------------------------
+OVERALL STATUS: {{ r.status }}
+================================================

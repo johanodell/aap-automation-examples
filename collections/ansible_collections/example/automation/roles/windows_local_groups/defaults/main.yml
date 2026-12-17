@@ -1,0 +1,14 @@
+---
+# AD groups in local groups on member servers (domain controllers are skipped: they
+# have no local groups, and their built-in groups are the domain's)
+windows_local_groups_members:
+  Administrators:
+    - "{{ windows_local_groups_domain }}\\Windows-Admins"
+  Remote Desktop Users:
+    - "{{ windows_local_groups_domain }}\\Helpdesk"
+# added on clients (Windows 10/11) only
+windows_local_groups_client_members:
+  Remote Desktop Users:
+    - "{{ windows_local_groups_domain }}\\Domain Users"
+windows_local_groups_domain: EXAMPLE
+windows_local_groups_remote_desktop: true

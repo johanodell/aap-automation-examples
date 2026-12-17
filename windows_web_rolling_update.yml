@@ -1,0 +1,22 @@
+---
+# Rolling update of the web farm, one server at a time behind the load balancer:
+# drain, deploy (or patch), health check, back in. A server that fails its health
+# check stays out and the run stops - the others keep serving the old version.
+# Check mode deploys nothing and leaves the load balancer alone.
+#
+# Survey:      web_action (content | patch), web_version (v1 | v2 | v3 | v3-broken)
+# Credentials: Windows machine credential; optional AAP (maintenance window)
+- name: Rolling update of the web farm
+  hosts: "{{ vm_name | default('web_farm') }}"
+  gather_facts: false
+  serial: 1
+  order: inventory
+  max_fail_percentage: 0
+  tasks:
+    - name: Update the server
+      ansible.builtin.include_role:
+        name: example.automation.windows_web_rolling_update
+      vars:
+        windows_web_rolling_update_action: "{{ web_action | default('content') }}"
+        windows_web_rolling_update_version: "{{ web_version | default('v2') }}"
+        windows_web_rolling_update_pause: "{{ web_pause | default(0) }}"

@@ -1,0 +1,21 @@
+---
+- name: Request - the server must be in the domain to enroll
+  ansible.builtin.assert:
+    that: ansible_windows_domain_member
+    fail_msg: "{{ inventory_hostname }} is not domain joined"
+    quiet: true
+  when: windows_certificate_source == 'adcs'
+
+# certreq makes the key in the machine store, exportable, and keeps it with the
+# pending request until the issued certificate is accepted
+- name: Request - create the key and the certificate request
+  ansible.windows.win_powershell:
+    parameters:
+      CommonName: "{{ __windows_certificate_cn }}"
+      DnsNames: "{{ __windows_certificate_sans }}"
+      KeyLength: "{{ windows_certificate_key_length }}"
+    script: "{{ lookup('ansible.builtin.file', 'new_request.ps1') }}"
+  register: __windows_certificate_request
+  become: true
+  become_method: ansible.builtin.runas
+  become_user: SYSTEM

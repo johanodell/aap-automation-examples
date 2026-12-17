@@ -1,0 +1,17 @@
+---
+# Users and groups in AD, used by windows_ad_users.yml. Change this file in a pull
+# request; the job makes AD look like it.
+ad_users_domain: example.com
+ad_users_base_ou: Managed
+
+ad_users_groups:
+  - {name: Windows-Admins, description: Local administrator on Windows servers}
+  - {name: Helpdesk, description: Remote Desktop to servers}
+  - {name: Web-Developers, description: Deploys to the web farm}
+
+ad_users_list:
+  - {username: anna.svensson, firstname: Anna, surname: Svensson, groups: [Windows-Admins]}
+  - {username: erik.lind, firstname: Erik, surname: Lind, groups: [Helpdesk]}
+  - {username: maria.berg, firstname: Maria, surname: Berg, groups: [Web-Developers, Helpdesk]}
+  # offboarding: disabled, not removed
+  - {username: johan.ek, firstname: Johan, surname: Ek, groups: [], enabled: false}

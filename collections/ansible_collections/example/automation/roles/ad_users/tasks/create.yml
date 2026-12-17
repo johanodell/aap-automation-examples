@@ -1,0 +1,94 @@
+---
+# One new user, e.g. from a survey or a ServiceNow request. Run against a domain
+# controller. The username is made from the names; an existing username is refused.
+- name: Create - check the input
+  ansible.builtin.assert:
+    that:
+      - ad_users_new_firstname | trim | length > 0
+      - ad_users_new_surname | trim | length > 0
+      - ad_users_new_password | length >= 8
+    fail_msg: first name, surname and an initial password of at least 8 characters are needed
+    quiet: true
+
+- name: Create - look for the username
+  microsoft.ad.object_info:
+    ldap_filter: "(sAMAccountName={{ __ad_users_new_username }})"
+    search_base: "{{ __ad_users_domain_dn }}"
+    properties: [displayName]
+  register: __ad_users_taken
+
+- name: Create - stop when the username is taken
+  ansible.builtin.fail:
+    msg: >-
+      Username {{ __ad_users_new_username }} already exists
+      ({{ __ad_users_taken.objects[0].displayName | default('no display name') }}). Nothing was changed.
+  when: __ad_users_taken.objects | length > 0
+
+# AD creates the account before it checks the password, so a rejected password would
+# leave an empty account behind: it is removed again
+- name: Create - the user
+  block:
+    - name: Create - create the user in AD
+      microsoft.ad.user:
+        name: "{{ __ad_users_new_username }}"
+        sam_account_name: "{{ __ad_users_new_username }}"
+        upn: "{{ __ad_users_new_username }}@{{ ad_users_domain }}"
+        firstname: "{{ ad_users_new_firstname | trim }}"
+        surname: "{{ ad_users_new_surname | trim }}"
+        display_name: "{{ ad_users_new_firstname | trim }} {{ ad_users_new_surname | trim }}"
+        email: "{{ __ad_users_new_username }}@{{ ad_users_domain }}"
+        description: "Created by Ansible{{ (' - ' ~ ad_users_new_ticket) if ad_users_new_ticket else '' }}"
+        path: "{{ ad_users_users_ou }}"
+        password: "{{ ad_users_new_password }}"
+        password_expired: true
+        enabled: true
+        groups:
+          add: "{{ ad_users_new_groups }}"
+        attributes:
+          set: "{{ {'homeDirectory': __ad_users_home_dir, 'homeDrive': 'H:'} if ad_users_home_server else {} }}"
+        state: present
+      no_log: true
+
+  rescue:
+    - name: Create - remove the half-created account
+      microsoft.ad.user:
+        identity: "{{ __ad_users_new_username }}"
+        state: absent
+
+    - name: Create - report why the user was not created
+      ansible.builtin.fail:
+        msg: >-
+          Could not create {{ __ad_users_new_username }}. Most common cause: the initial password does not
+          meet the domain policy (length, complexity, it must not contain the user's name). Nothing was left behind.
+
+- name: Create - home folder on the file server
+  when: ad_users_home_server | length > 0
+  delegate_to: "{{ ad_users_home_server }}"
+  block:
+    - name: Create - create the home folder
+      ansible.windows.win_file:
+        path: "{{ ad_users_home_root }}\\{{ __ad_users_new_username }}"
+        state: directory
+
+    - name: Create - give the user modify rights on the home folder
+      ansible.windows.win_acl:
+        path: "{{ ad_users_home_root }}\\{{ __ad_users_new_username }}"
+        user: "{{ ad_users_domain_netbios }}\\{{ __ad_users_new_username }}"
+        rights: Modify
+        type: allow
+        state: present
+
+- name: Create - report the result
+  ansible.builtin.debug:
+    msg:
+      - "Created: {{ ad_users_new_firstname | trim }} {{ ad_users_new_surname | trim }}"
+      - "Username: {{ __ad_users_new_username }} / {{ __ad_users_new_username }}@{{ ad_users_domain }}"
+      - "Groups: {{ ad_users_new_groups | join(', ') or '(none)' }}"
+      - "Ticket: {{ ad_users_new_ticket or '-' }}"
+      - "Home folder: {{ ('H: -> ' ~ __ad_users_home_dir) if ad_users_home_server else '(none)' }}"
+      - Password must be changed at first logon
+
+- name: Create - publish the username
+  ansible.builtin.set_stats:
+    data:
+      ad_user_created: "{{ __ad_users_new_username }}"

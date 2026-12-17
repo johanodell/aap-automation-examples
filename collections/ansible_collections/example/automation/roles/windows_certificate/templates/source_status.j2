@@ -1,0 +1,9 @@
+{% if windows_certificate_source == 'adcs' %}
+AD CS {{ __windows_certificate_ca | default('') }}
+{% elif not __windows_certificate_renew %}
+DigiCert
+{% elif __windows_certificate_dc_reissue | default(false) %}
+DigiCert, {{ 'would reissue' if ansible_check_mode else 'reissued' }} on order {{ __windows_certificate_dc_issued.id }}
+{% else %}
+DigiCert, {{ 'would place a new order' if ansible_check_mode else 'placed new order ' ~ __windows_certificate_dc_request.json.id | default('') }}
+{% endif %}

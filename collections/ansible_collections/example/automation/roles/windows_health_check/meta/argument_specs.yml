@@ -1,0 +1,27 @@
+---
+argument_specs:
+  main:
+    short_description: Read-only health report of a Windows server
+    description:
+      - CPU, memory, disks, pending reboot, critical events and required services, rated
+        PASS, WARNING or CRITICAL. Sets C(windows_health_check_result) and publishes it.
+    options:
+      windows_health_check_cpu_warning: {type: int, default: 75, description: "CPU percent for WARNING."}
+      windows_health_check_cpu_critical: {type: int, default: 90, description: "CPU percent for CRITICAL."}
+      windows_health_check_memory_warning: {type: int, default: 80, description: "Memory percent for WARNING."}
+      windows_health_check_memory_critical: {type: int, default: 90, description: "Memory percent for CRITICAL."}
+      windows_health_check_disk_warning: {type: int, default: 20, description: "Free percent below this is WARNING."}
+      windows_health_check_disk_critical: {type: int, default: 10, description: "Free percent below this is CRITICAL."}
+      windows_health_check_services:
+        type: list
+        elements: str
+        description: Services that must run when they are installed and not disabled.
+      windows_health_check_services_extra:
+        type: list
+        elements: str
+        default: []
+        description: More services, per group or host.
+      windows_health_check_incident:
+        type: str
+        default: ""
+        description: Shown in the report.

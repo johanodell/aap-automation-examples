@@ -1,0 +1,22 @@
+---
+# Patch Windows servers in batches: health check, a pending reboot first, install,
+# reboot when needed, and the services that ran before run again. A failed server
+# stops the run (max_fail_percentage 0), so the rest of a cluster is untouched.
+# Each server gets a maintenance window while it is patched (with the AAP credential).
+# Check mode searches and shows what is missing.
+#
+# Survey:      vm_name, patch_source (default | windows_update | share),
+#              patch_batch (default 50%), patch_reject (KB numbers, optional)
+# Credentials: Windows machine credential; optional AAP (maintenance window)
+- name: Patch Windows
+  hosts: "{{ vm_name }}"
+  gather_facts: false
+  serial: "{{ patch_batch | default('50%') }}"
+  max_fail_percentage: 0
+  tasks:
+    - name: Patch
+      ansible.builtin.include_role:
+        name: example.automation.windows_patch
+      vars:
+        windows_patch_source: "{{ patch_source | default('default') }}"
+        windows_patch_reject: "{{ patch_reject | default([]) }}"

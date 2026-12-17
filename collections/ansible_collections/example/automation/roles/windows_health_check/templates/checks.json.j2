@@ -1,0 +1,28 @@
+{%- set ps = __windows_health_check_ps.result -%}
+{%- set m = __windows_health_check_reboot.results -%}
+{%- set wanted = windows_health_check_services + windows_health_check_services_extra -%}
+{%- set mem = (100 * (1 - ansible_memfree_mb / ansible_memtotal_mb)) | round(1) -%}
+{%- set pending = m[0].exists or m[1].exists or (m[2].exists and m[2].value | default('', true) | length > 0) -%}
+{%- set c = [] -%}
+{%- set _ = c.append({'name': 'CPU', 'value': ps.CPUPercent ~ '%',
+     'status': 'CRITICAL' if ps.CPUPercent >= windows_health_check_cpu_critical
+               else 'WARNING' if ps.CPUPercent >= windows_health_check_cpu_warning else 'PASS'}) -%}
+{%- set _ = c.append({'name': 'Memory', 'value': mem ~ '%',
+     'status': 'CRITICAL' if mem >= windows_health_check_memory_critical
+               else 'WARNING' if mem >= windows_health_check_memory_warning else 'PASS'}) -%}
+{%- set _ = c.append({'name': 'Pending reboot', 'value': 'Yes' if pending else 'No', 'status': 'WARNING' if pending else 'PASS'}) -%}
+{%- set _ = c.append({'name': 'Critical events (24h)', 'value': ps.CriticalEvents24h | string,
+     'status': 'WARNING' if ps.CriticalEvents24h > 0 else 'PASS'}) -%}
+{%- for d in ps.Disks -%}
+{%-   set _ = c.append({'name': 'Disk ' ~ d.Drive, 'value': d.FreePercent ~ '% free (' ~ d.FreeGB ~ ' GB / ' ~ d.TotalGB ~ ' GB)',
+       'status': 'CRITICAL' if d.FreePercent < windows_health_check_disk_critical
+                 else 'WARNING' if d.FreePercent < windows_health_check_disk_warning else 'PASS'}) -%}
+{%- endfor -%}
+{%- for s in __windows_health_check_services.services | selectattr('name', 'in', wanted) | rejectattr('start_mode', 'eq', 'disabled') -%}
+{%-   set _ = c.append({'name': 'Service ' ~ s.name, 'value': s.state ~ ' (' ~ s.start_mode ~ ')',
+       'status': 'PASS' if s.state == 'started' else 'CRITICAL'}) -%}
+{%- endfor -%}
+{%- set statuses = c | map(attribute='status') | list -%}
+{{ {'host': ansible_hostname, 'os': ansible_distribution, 'uptime_days': (ansible_uptime_seconds / 86400) | round(1),
+    'checks': c,
+    'status': 'CRITICAL' if 'CRITICAL' in statuses else 'WARNING' if 'WARNING' in statuses else 'PASS'} | to_json }}

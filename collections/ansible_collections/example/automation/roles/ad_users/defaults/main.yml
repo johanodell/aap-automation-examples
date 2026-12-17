@@ -1,0 +1,26 @@
+---
+ad_users_domain: example.com
+ad_users_base_ou: Managed
+ad_users_users_ou: "OU=Users,OU={{ ad_users_base_ou }},{{ __ad_users_domain_dn }}"
+ad_users_groups_ou: "OU=Groups,OU={{ ad_users_base_ou }},{{ __ad_users_domain_dn }}"
+
+# main: the groups and users this role keeps in AD. Usually from the inventory or a
+# vars file in Git, so a change is a pull request.
+#   state: absent  -> the user is removed
+#   enabled: false -> the user is disabled (offboarding without deleting)
+ad_users_groups: []
+#  - {name: Windows-Admins, description: Local admin on Windows servers}
+ad_users_list: []
+# initial password for new users - from a survey password field or a credential
+ad_users_password: ""
+#  - {username: anna.andersson, firstname: Anna, surname: Andersson, groups: [Windows-Admins]}
+
+# create: one new user, e.g. from a survey or a ServiceNow request
+ad_users_new_groups: []
+ad_users_new_ticket: ""
+
+# Home folder: H: mapped to \\<fileserver>\home$\<username>, created on the file
+# server. Empty = no home folder.
+ad_users_home_server: ""
+ad_users_home_root: D:\Shares\Home
+ad_users_domain_netbios: EXAMPLE

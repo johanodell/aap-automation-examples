@@ -1,0 +1,156 @@
+---
+# DigiCert CertCentral, from the controller. no_log keeps the API key out of the job
+# output; every call is followed by a check that shows DigiCert's answer.
+# Needs a validated organization, prevalidated domains and automatic approval of
+# requests (otherwise the job waits and fails after windows_certificate_digicert_wait_minutes).
+- name: DigiCert - orders for the common name
+  ansible.builtin.uri:
+    url: >-
+      {{ windows_certificate_digicert_api_url }}/order/certificate?filters%5Bcommon_name%5D={{
+      __windows_certificate_cn | urlencode }}&sort=-order_id&limit=20
+    headers:
+      X-DC-DEVKEY: "{{ windows_certificate_digicert_api_key }}"
+    status_code: [200, 400, 401, 403]
+  register: __windows_certificate_dc_orders
+  delegate_to: localhost
+  become: false
+  check_mode: false            # read-only, shows the plan in check mode
+  no_log: true
+
+- name: DigiCert - answered
+  ansible.builtin.assert:
+    that: __windows_certificate_dc_orders.status == 200
+    fail_msg: >-
+      DigiCert: HTTP {{ __windows_certificate_dc_orders.status }}
+      {{ __windows_certificate_dc_orders.json.errors | default(__windows_certificate_dc_orders.msg) }}
+    quiet: true
+
+- name: DigiCert - sort the orders
+  ansible.builtin.set_fact:
+    __windows_certificate_dc_waiting: >-
+      {{ __windows_certificate_dc_orders.json.orders | default([])
+         | selectattr('status', 'in', ['pending', 'reissue_pending', 'needs_approval', 'processing']) | list }}
+    __windows_certificate_dc_issued: >-
+      {{ __windows_certificate_dc_orders.json.orders | default([]) | selectattr('status', 'eq', 'issued')
+         | first | default({}) }}
+
+- name: DigiCert - no request is already waiting for approval
+  ansible.builtin.assert:
+    that: __windows_certificate_dc_waiting | length == 0
+    fail_msg: >-
+      DigiCert order {{ __windows_certificate_dc_waiting[0].id | default('') }} for {{ __windows_certificate_cn }} is
+      {{ __windows_certificate_dc_waiting[0].status | default('') }} - approve it in CertCentral, then run again
+    quiet: true
+
+- name: DigiCert - order details
+  ansible.builtin.uri:
+    url: "{{ windows_certificate_digicert_api_url }}/order/certificate/{{ __windows_certificate_dc_issued.id }}"
+    headers:
+      X-DC-DEVKEY: "{{ windows_certificate_digicert_api_key }}"
+    status_code: [200, 400, 401, 403, 404]
+  register: __windows_certificate_dc_order
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  no_log: true
+  when: __windows_certificate_dc_issued | length > 0
+
+# Reissue as long as the order (e.g. a Multi-year Plan) is valid - no new purchase.
+# Otherwise a new order, as a renewal of the old one when there is one.
+- name: DigiCert - reissue or new order
+  ansible.builtin.set_fact:
+    __windows_certificate_dc_reissue: >-
+      {{ __windows_certificate_dc_order.json.order_valid_till | default('') > now(utc=true).strftime('%Y-%m-%d') }}
+    __windows_certificate_dc_old_thumbprint: >-
+      {{ __windows_certificate_dc_order.json.certificate.thumbprint | default('') | upper }}
+
+- name: DigiCert - a new order needs the organization
+  ansible.builtin.assert:
+    that: windows_certificate_digicert_org_id | string | length > 0
+    fail_msg: "No valid DigiCert order for {{ __windows_certificate_cn }} - a new order needs windows_certificate_digicert_org_id"
+    quiet: true
+  when: not __windows_certificate_dc_reissue
+
+- name: DigiCert - request the certificate
+  ansible.builtin.uri:
+    url: >-
+      {{ windows_certificate_digicert_api_url }}/order/certificate/{{ (__windows_certificate_dc_issued.id ~ '/reissue')
+      if __windows_certificate_dc_reissue else windows_certificate_digicert_product }}
+    method: POST
+    headers:
+      X-DC-DEVKEY: "{{ windows_certificate_digicert_api_key }}"
+    body_format: json
+    body: >-
+      {{ {'certificate': __windows_certificate_dc_certificate, 'skip_approval': windows_certificate_digicert_skip_approval | bool}
+         if __windows_certificate_dc_reissue else __windows_certificate_dc_new_order }}
+    status_code: [200, 201, 400, 401, 403, 404]
+  vars:
+    __windows_certificate_dc_certificate:
+      common_name: "{{ __windows_certificate_cn }}"
+      dns_names: "{{ __windows_certificate_sans }}"
+      csr: "{{ __windows_certificate_request.output[0].Csr }}"
+      signature_hash: sha256
+    __windows_certificate_dc_new_order: >-
+      {{ {'certificate': __windows_certificate_dc_certificate,
+          'organization': {'id': windows_certificate_digicert_org_id | int},
+          'order_validity': {'years': windows_certificate_digicert_order_years | int}}
+         | combine({'renewal_of_order_id': __windows_certificate_dc_issued.id}
+                   if __windows_certificate_dc_issued | length > 0 else {}) }}
+  register: __windows_certificate_dc_request
+  delegate_to: localhost
+  become: false
+  no_log: true
+  when: not ansible_check_mode
+
+- name: DigiCert - get the issued certificate
+  when: __windows_certificate_dc_request is not skipped
+  block:
+    - name: DigiCert - accepted the request
+      ansible.builtin.assert:
+        that: __windows_certificate_dc_request.status in [200, 201]
+        fail_msg: >-
+          DigiCert: HTTP {{ __windows_certificate_dc_request.status }}
+          {{ __windows_certificate_dc_request.json.errors | default(__windows_certificate_dc_request.msg) }}
+        quiet: true
+
+    - name: DigiCert - wait until issued
+      ansible.builtin.uri:
+        url: "{{ windows_certificate_digicert_api_url }}/order/certificate/{{ __windows_certificate_dc_request.json.id }}"
+        headers:
+          X-DC-DEVKEY: "{{ windows_certificate_digicert_api_key }}"
+      register: __windows_certificate_dc_done
+      until: >-
+        __windows_certificate_dc_done.json.status | default('') == 'issued'
+        and __windows_certificate_dc_done.json.certificate.thumbprint | default('') | upper
+            not in ['', __windows_certificate_dc_old_thumbprint]
+      retries: "{{ windows_certificate_digicert_wait_minutes | int * 3 }}"
+      delay: 20
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: DigiCert - download the certificate and the intermediates
+      ansible.builtin.uri:
+        url: >-
+          {{ windows_certificate_digicert_api_url }}/certificate/{{
+          __windows_certificate_dc_done.json.certificate.id }}/download/format/pem_noroot
+        headers:
+          X-DC-DEVKEY: "{{ windows_certificate_digicert_api_key }}"
+        return_content: true
+        status_code: [200, 400, 401, 403, 404]
+      register: __windows_certificate_dc_pem
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: DigiCert - certificate downloaded
+      ansible.builtin.assert:
+        that: __windows_certificate_dc_pem.status == 200 and 'BEGIN CERTIFICATE' in __windows_certificate_dc_pem.content
+        fail_msg: >-
+          DigiCert download: HTTP {{ __windows_certificate_dc_pem.status }}
+          {{ __windows_certificate_dc_pem.json.errors | default(__windows_certificate_dc_pem.msg) }}
+        quiet: true
+
+    - name: DigiCert - remember the issued certificate
+      ansible.builtin.set_fact:
+        __windows_certificate_issued_pem: "{{ __windows_certificate_dc_pem.content }}"

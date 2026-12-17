@@ -1,0 +1,4 @@
+---
+__windows_web_rolling_update_haproxy_cli: >-
+  {{ ansible_playbook_python }} {{ role_path }}/files/haproxy_cli.py
+  {{ windows_web_rolling_update_haproxy_host }} {{ windows_web_rolling_update_haproxy_port }}

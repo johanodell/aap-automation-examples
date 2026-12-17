@@ -1,0 +1,10 @@
+---
+windows_web_content_version: v1
+windows_web_content_root: C:\inetpub\wwwroot
+# What each version looks like on the demo page. "broken" deploys an invalid
+# web.config, so IIS answers 500 and the rolling update stops at that server.
+windows_web_content_versions:
+  v1: {label: Version 1, color: "#0066cc"}
+  v2: {label: Version 2, color: "#3e8635"}
+  v3: {label: Version 3, color: "#8476d1"}
+  v3-broken: {label: Version 3, color: "#8476d1", broken: true}
